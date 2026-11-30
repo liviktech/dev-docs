@@ -1,39 +1,43 @@
-# 2026-11-28 - feat-purchase-fix (backend)
+# 2026-11-30 - qc-purchase-ui-fixes (backend)
 
 ## Summary
 
-This PR tightens the procurement-to-purchase flow in the backend so every new purchase must come from an approved purchase order (no direct purchases), carry-forwarded product details from the purchase order cannot be altered when saving a purchase, and the Color field on Indent Requests is optional. Existing pending or legacy purchases that do not have a `purchase_request_id` continue to work for viewing, editing, and adding to stock.
+This PR fixes Quality Check approval failing with a 500 error across companies, updates Purchase Order queries so the Products column shows product names instead of glass types and Request Date uses the source Indent Request date, and allows cross-origin loading of authenticated attachment images. Existing lots and purchase orders continue to work without breaking single-tenant or multi-tenant data.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/modules/inventory-purchase/inventory-purchase.schema.ts` | Added a schema refinement on `createInventoryPurchaseSchema` requiring `purchaseRequestId` (or `purchaseRequestIds`) when creating a purchase. |
-| `src/modules/inventory-purchase/inventory-purchase.service.ts` | Enforced in `createPurchase` that a purchase order id is present, and rejected any save where `computePurchaseRequestChanges` detects changes to carry-forwarded purchase order lines instead of logging modification history. |
-| `src/shared/constants/error-messages.ts` | Added `purchaseOrderIsRequired` and `purchaseOrderDetailsCannotBeModified` under `ERROR.PURCHASE`. |
-| `src/modules/procurement/procurement.schema.ts` | Made `colorCode` optional and nullable on `indentItemSchema` (normalizing empty strings to `null`) and updated the duplicate-line key in `assertDatesAndUniqueItems` to handle missing colors. |
-| `src/modules/procurement/procurement.repository.ts` | Updated `replaceIndentItems` to accept optional/nullable `colorCode` and store `null` when omitted. |
-| `src/modules/master/item/item.repository.ts` | Updated `findUnknownGlassDetail` to validate `colorCode` against `master.glass_color` only when a color is provided. |
-| `src/modules/inventory-purchase/purchase-item-match.ts` | Updated `MatchableLine.colorCode` to accept `string | null`. |
-| `tests/inventory-purchase-create.test.ts` | Updated the purchase test fixture with a `purchaseRequestId` and added a test verifying that direct purchases without `purchaseRequestId` are rejected. |
+| `src/database/migrations/213_inventory_lot_code_per_company.sql` (new) | Drops the global `uq_inventory_lot_code` index and recreates it on `inventory.inventory_lot (company_id, lot_code)` where `lot_code IS NOT NULL`. |
+| `src/modules/inventory/inventory.repository.ts` | Wraps the `createLot` insert in a try/catch so PostgreSQL `23505` on `uq_inventory_lot_code` throws a `409 ConflictError` (`INVENTORY_LOT_CODE_EXISTS`) instead of an unhandled 500. |
+| `src/modules/procurement/procurement.repository.ts` | Updates `PR_FROM` to join `master.product` and aggregate `COALESCE(pi.product_name_snapshot, pd.name)` for `product_names`, updates `insertPurchaseRequest` to copy `ind.request_date` from `inventory.indent_request`, and updates `PR_SELECT` to select `COALESCE(ind.request_date, doc.request_date)` as `requestDate`. |
+| `src/app.ts` | Configures `helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } })` so authenticated attachment endpoints can be embedded as images across origins. |
 
 ## Why
 
-The team follows a two-approval procurement flow (Indent Request -> Approval -> Purchase Order -> Approval -> Purchase). Previously, the API allowed creating purchases without a purchase order (direct purchase), allowed modifying product details and quantities that had already been approved on the purchase order, and required a color on every indent request line even when not applicable.
+1. **Quality Check approval failure**: `next_business_code('LOT', p_company_id => ...)` generates lot numbers per company (so two companies can both get `LOT-20261130-101` on the same day), while `uq_inventory_lot_code` was unique globally without `company_id`. Approving a Quality Check in a second company hit a `23505` duplicate key error and surfaced as a generic 500.
+2. **Purchase Order Products and Request Date**: Both the Purchase Order list and the New Purchase selection table read from `PR_SELECT` / `PR_FROM`. `PR_FROM` was aggregating item/glass type names instead of `master.product` names, and `insertPurchaseRequest` omitted `request_date`, causing PostgreSQL to default every Purchase Order to `CURRENT_DATE` instead of the Indent Request's date.
+3. **Quality Check photo preview**: When the frontend and backend run on different origins (for example `localhost:5173` and `localhost:5100`), Helmet's default `Cross-Origin-Resource-Policy: same-origin` header blocked `<img>` tags from loading attachment files.
 
 ## How
 
-**Require Purchase Order on purchase creation**: `createInventoryPurchaseSchema` now validates that either `purchaseRequestId` or `purchaseRequestIds` is provided, and `createPurchase` in `inventory-purchase.service.ts` also checks `prIds.length === 0` and throws `BadRequestError` (`PURCHASE_REQUEST_REQUIRED`). `updateInventoryPurchaseSchema` is left unchanged so existing pending purchases continue to work.
+**Scope lot code uniqueness per company**: Migration `213_inventory_lot_code_per_company.sql` replaces `uq_inventory_lot_code` with `(company_id, lot_code) WHERE lot_code IS NOT NULL`. In `createLot`, if a duplicate `lot_code` is ever submitted within the same company, the repository catches `23505` on `uq_inventory_lot_code` and throws `ConflictError`.
 
-**Lock carry-forwarded Purchase Order lines**: In `createPurchase`, `computePurchaseRequestChanges` still compares the submitted items against the purchase order's lines on the server. When any difference (or added/removed line) is detected, `createPurchase` now throws `BadRequestError` (`PURCHASE_REQUEST_MODIFICATION_NOT_ALLOWED`) instead of saving with `modificationRemarks`.
+**Resolve product names and indent request date on Purchase Orders**: `PR_FROM` now joins `master.product pd` on `pd.company_id = pi.company_id AND pd.code = COALESCE(pi.product_code, it.product_code)` to match `INDENT_FROM`. `insertPurchaseRequest` uses `INSERT ... SELECT ... FROM inventory.indent_request` to copy `ind.request_date`, and `PR_SELECT` reads `COALESCE(ind.request_date, doc.request_date)` so existing Purchase Orders also display their Indent Request date.
 
-**Optional Indent Color**: `indentItemSchema.colorCode` transforms blank strings to `null` and allows `null` or `undefined`. `findUnknownGlassDetail` skips the `master.glass_color` lookup when `colorCode` is empty, and `inventory.indent_request_item.color_code` is already nullable in PostgreSQL.
+**Allow cross-origin image embedding**: `app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }))` allows the frontend origin to render authenticated attachment responses while `cors` and `requireAuth` still enforce origin and session checks.
+
+## Decisions made
+
+**Use `COALESCE(ind.request_date, doc.request_date)` in `PR_SELECT` alongside copying on insert.** Instead of writing a backfill migration for existing `inventory.purchase_request` rows, `PR_SELECT` falls back to `ind.request_date` while `insertPurchaseRequest` writes the indent date on new records so sorting/filtering on `doc.request_date` stays accurate going forward.
 
 ## Test plan
 
-**Automated tests (13 passing):**
-- [x] `tests/inventory-purchase-create.test.ts`: 13/13 tests passed via `node --import tsx --test tests/inventory-purchase-create.test.ts`, including the new test rejecting direct purchase payloads without `purchaseRequestId`.
-- [x] TypeScript check (`npx tsc --noEmit`): passed with exit code 0.
+**Automated tests (46 passing):**
+- [x] `npm test` (`src/**/*.test.ts`): 46 tests across 6 suites passed.
+- [x] `npx tsc -p tsconfig.json --noEmit`: exited with code 0.
 
 **Manual checks (local):**
-- [ ] Live API requests against the local server for creating an indent without color, creating a purchase without a purchase order, and attempting to modify PO line details on purchase creation - not run live via HTTP in this session; covered by schema/service code inspection and unit tests.
+- [x] Ran `npm run migrate` against the dev database and confirmed `213_inventory_lot_code_per_company.sql` applied cleanly.
+- [x] Verified Quality Check approval (`QC-20261130-101`) in a rolled-back dry run and live in the browser.
+- [x] Verified `PR_SELECT` / `PR_FROM` against live `inventory.purchase_request` records and confirmed product names and indent request dates match in the browser.

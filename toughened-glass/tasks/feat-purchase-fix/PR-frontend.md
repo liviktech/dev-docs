@@ -1,42 +1,46 @@
-# 2026-11-28 - feat-purchase-fix (frontend)
+# 2026-11-30 - qc-purchase-ui-fixes (frontend)
 
 ## Summary
 
-This PR updates the desktop and mobile procurement/purchase screens to enforce the Indent Request -> Approval -> Purchase Order -> Approval -> Purchase workflow: removes direct purchase creation and purchase cloning, makes Color optional in Indent Request, adds a Clone option for approved Indent Requests, locks carry-forwarded Purchase Order product fields in the Purchase form, removes the Purchase Order Change History button from Purchase Details, and hides Edit Payment from the Purchase row kebab menu until a payment is recorded.
+This PR updates the Quality Check, Purchase, Purchase Order, Purchase Return, and Enquiry screens to align modal layouts, typography, table column widths, photo previews, and confirmation flows with the rest of the application. No backend API contracts were broken, and all changes were verified in the browser.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/features/inventory/new-purchase/new-purchase-page.tsx` | Removed the Purchase Type (`From Purchase Order` / `Direct`) mode selector, the Direct Purchase card, and the direct `PurchaseDialog` so new purchases only start from an approved Purchase Order. |
-| `src/features/inventory/purchase-tab.tsx` | Removed the `Clone` row action (`cloningPurchase`) from the Purchase table kebab menu, and hid `Edit Payment` until `state.editPayment` is true (`paymentRecorded === true`). |
-| `src/features/pwa/inventory/purchase-tab.tsx` | Removed the mobile `New purchase` FAB that linked to the direct purchase form (`/m/inventory/new-purchase`). |
-| `src/features/inventory/components/purchase-dialog.tsx` | Disabled click-to-edit unlocking on `requestLocked` / `requestValue` so carry-forwarded fields (Product, Thickness, Glass Type, Color, Width, Height, Qty) stay read-only, hid `Add Row` when creating from a Purchase Order, and blocked deleting or removing Purchase Order rows. |
-| `src/features/inventory/components/purchase-view-dialog.tsx` | Removed the `Change History` header button and `<PurchaseRequestHistoryDialog />` from Purchase Details. |
-| `src/features/procurement/indent-dialog.tsx` | Removed the mandatory `*` indicator and required validation for `Color` on indent rows, and added `cloneFrom` support to prefill a new indent from an approved one. |
-| `src/features/procurement/types.ts` | Updated `IndentInput` item `colorCode` type to `string | null | undefined`. |
-| `src/features/procurement/procurement-tabs.tsx` | Added a `Clone` option to the Indent Request kebab menu for approved indents (`caps.indent.add && !state.pending`) and wired `cloningQuery` to `<IndentDialog />`. |
+| `src/components/ui/confirm-action-modal.tsx` | Added an optional `pendingMessage` prop that renders an inline status banner with a `Loader` while `isPending` is true. |
+| `src/components/ui/detail-cards-dialog.tsx` | Added `colSpan?: 2 | 3` to `DetailFieldItem` so fields can span 2 columns in the 3-column grid. |
+| `src/components/ui/photo-preview-modal.tsx` | Replaced the custom circular close button with the reusable `CloseIconButton` component. |
+| `src/features/inventory/purchase-tab.tsx` | Added `ConfirmActionModal` confirmations with informative `pendingMessage` loaders for both **Approve Bill** and **Reopen Bill** actions. |
+| `src/features/inventory/components/purchase-dialog.tsx` | Moved **Invoice / Bill / Receipt** after **Supplier Description** (below **Invoice Date**), widened **HSN** (`min-w-[120px]`) and **Rate** (`min-w-[176px] w-44`), reordered Additional Charges to **S.no -> Charge -> Remarks -> Amount (₹) -> Actions** with a total footer row, moved the percentage tax amount inline beside the Tax Profile select, and narrowed the **Tax** column back to `min-w-[140px]` once rows are confirmed. |
+| `src/features/inventory/components/purchase-view-dialog.tsx` | Removed **QA Done By**, **QA Remarks**, and the unused `QA_DONE_BY_LABEL` map. |
+| `src/features/inventory/components/purchase-reference-cards.tsx` | Updated the **Remark** cell in `PurchaseChargesBreakdown` to `font-semibold text-slate-800` to match the rest of the modal. |
+| `src/features/inventory/purchase-return-tab.tsx` | Moved the **All** filter tab to the end (`Pending Approval`, `Approved`, `Cancelled`, `All`). |
+| `src/features/inventory/components/purchase-return-view-dialog.tsx` | Removed `sm:col-span-2` from **Reason** so **Remarks** sits directly below **Kept At**. |
+| `src/features/inventory/qc/quality-check-tab.tsx` | Renamed **Purchase No** to **Purchase Number**, made purchase numbers clickable to open `PurchaseViewDialog`, replaced `ThumbsUp` with `CheckCircle2`, and removed `canRemovePhotos` from `QcViewDialog`. |
+| `src/features/inventory/qc/queries.ts` | Added `useQcAttachmentUrls` hook to fetch authenticated QC attachments into same-origin `blob:` URLs with cleanup on unmount. |
+| `src/features/inventory/qc/qc-form-dialog.tsx` | Redesigned the modal into framed section cards (`Quality Check Details`, `Products`, `Remarks & Photos`), added inline tick/edit row confirmation (`ConfirmActionButton` / `EditActionButton` / `FormCloseButton`), disabled number spinners on `Received` / `Rejected` inputs, updated photo upload to the dashed **Upload photos** button with previews, added uploaded photo viewing (`PhotoPreviewModal`) and staged deletion (only deleted on **Save**), and hid the form modal while previewing photos. |
+| `src/features/inventory/qc/qc-view-dialog.tsx` | Redesigned to match `PurchaseViewDialog` / `PurchaseReturnViewDialog` (`CARD`, `FRAMED_TABLE`, `GeneralField`, `StatusLabel`, and `Status History`), showed only `purchaseNo` in **Purchase Number**, replaced `ThumbsUp` with `CheckCircle2`, updated **Edit** button styling, removed the footer **Close** button and photo delete action, and wired clickable photo thumbnails to `PhotoPreviewModal` (hiding the view modal while previewing). |
+| `src/features/procurement/procurement-tabs.tsx` | Renamed the **Order Status** kebab menu item on Purchase Orders to **Update Order Status**. |
+| `src/features/enquiries/enquiry-view-modal.tsx` | Moved **Remarks** into **General Details** right after **Visit ID** with `colSpan: 2` (below **Sales Rep** and **Source**) and removed the separate **Remarks** section. |
 
 ## Why
 
-Purchases should only be created through the two-step approval workflow (Indent Request -> Purchase Order -> Purchase) without altering approved product specifications afterward. Additionally, Color is not always applicable on Indent Requests, approved Indent Requests needed a Clone action for repeat orders, and Edit Payment should only appear in the Purchase kebab menu once a payment has actually been recorded.
+Several inventory, procurement, and enquiry screens had inconsistent layouts, typography, or missing safeguards compared to the rest of the application: Approve/Reopen Bill ran immediately without confirmation, QC modals used a different card/table style and lacked photo gallery/staged deletion support, cross-origin `<img>` requests failed for QC photos, and field placements in New Purchase, Purchase Return Details, and Enquiry Details needed alignment.
 
 ## How
 
-**Remove direct purchase entry points**: `NewPurchasePage` now renders the Purchase Order selection table directly without a mode toggle. On the Purchase list, `Clone` was removed because cloning created a purchase without a `purchaseRequestId`, and on mobile PWA the `New purchase` FAB was removed.
+**Staged photo deletion and blob preview in Quality Check**: `useQcAttachmentUrls` fetches each QC attachment with `credentials: 'include'` and creates `blob:` URLs (revoked on cleanup) so thumbnails, `PhotoPreviewModal`, and downloads work across origins. In `QcFormDialog`, clicking remove on an existing photo adds its ID to `removedAttachmentIds` and hides it locally; `removePhoto.mutateAsync` only runs when the user clicks **Save**, so **Cancel** or **Close** leaves server attachments untouched.
 
-**Lock Purchase Order details in Purchase**: In `PurchaseDialog`, `requestLocked` is always true for rows with `requestItemId`, and `requestValue` renders static text instead of a button that previously set `requestOpen: true`. `Add Row` is hidden when `allRequests.length > 0`, and `Delete` / `Remove row` are hidden for `row.requestItemId` rows. Since product details from the PO can no longer be changed, the `Change History` option was removed from `PurchaseViewDialog`.
+**Modal switching for Photo Preview**: Both `QcViewDialog` and `QcFormDialog` keep their dialog `open` / `isOpen` bound to `previewIndex === null`, so opening `PhotoPreviewModal` closes the parent dialog and closing `PhotoPreviewModal` restores it with state intact.
 
-**Show Edit Payment only after payment**: In `purchase-tab.tsx`, `Edit Payment` is now gated by `if (state.editPayment)` (which checks `caps.purchase.paymentEdit && purchase.paymentRecorded`) instead of always pushing a disabled item when `paymentRecorded` is false.
-
-**Optional Color and Clone on Indent Request**: `IndentDialog` allows saving rows with an empty `colorCode` (sent as `null`). `IndentTab` adds `Clone` for non-pending indents (`APPROVED` or `PR_CREATED`), fetching the full indent via `useIndent(cloningId)` and opening `IndentDialog` with `cloneFrom` (resetting `requestDate` to today and clearing `requiredDate`).
+**Unified Bill Confirmation**: `PurchaseTab` uses a single `billAction` state (`approve` or `reopen`) with `ConfirmActionModal` and `pendingMessage`, avoiding duplicate modal markup while giving clear feedback on slow requests.
 
 ## Test plan
 
 **Automated tests:**
-- [x] TypeScript build check (`npx tsc -b`): passed with exit code 0 across all frontend files.
+- [x] `npx tsc -b tsconfig.json`: exited with code 0.
 
 **Manual checks (local):**
-- [ ] Open New Purchase, confirm only Purchase Order selection is shown (no Direct mode), and verify Product/Thickness/Glass Type/Color/Width/Height/Qty are read-only in the Purchase dialog - not run in browser in this session.
-- [ ] On Purchase list, verify `Edit Payment` is hidden before payment and visible after payment, and `Clone` is absent on all rows - not run in browser in this session.
-- [ ] On Indent Request, verify saving without Color works and `Clone` appears only on approved indents - not run in browser in this session.
+- [x] Tested all Quality Check flows (Enter, Edit, View, Approve, photo upload, photo preview gallery, staged photo removal on Save vs Cancel, and clickable Purchase Number) in the browser.
+- [x] Tested Purchase Order (`Products` column, `Update Order Status` label, dynamic `Request Date`), New Purchase modal layout and inline tax alignment, Purchase `Approve Bill` / `Reopen Bill` confirmation modals, Purchase Details, Purchase Return tab order and Details layout, and Enquiry Details `Remarks` placement in the browser.
