@@ -1,48 +1,65 @@
-# 2026-11-24 - docker-deploy (backend)
+# 2026-11-30 - restore-analytics-endpoints (backend)
 
 ## Summary
 
-The backend had no way to be packaged and run on a server. This PR adds a Dockerfile, a compose file with PostgreSQL and migrations, and a `.dockerignore`. No application code changed. The image builds and starts, and the app stops with a clear config error when `DATABASE_URL` is missing. The full compose stack was not run against a database.
+Restored the six deleted admin analytics GET endpoints (`/growth`, `/engagement`, `/usage`, `/features`, `/academic`, and `/parents`) along with their request/response Zod schemas, DTOs, repositories, service methods, and Vercel/Nest build outputs so the Admin Portal User Analytics tabs stop failing with `Cannot GET /api/v1/admin/analytics/...` 404 errors.
+
+No database migrations or table schema changes are required for these restored endpoints because they read exclusively from existing `users`, `user_profiles`, `analytics_user_daily`, `analytics_daily`, `analytics_feature_daily`, `assessment_attempts`, `assessment_attempt_items`, `assessment_attempt_item_options`, and `parent_student_links` tables.
+
+Type checking, Nest build, Vercel bundle build, `oxlint`, and all 214 unit tests pass locally. Integration tests (`test/integration/analytics.int-spec.ts`) were not run.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `Dockerfile` (new) | Multi-stage build on `node:22-slim`. Build stage compiles TypeScript, a deps stage installs production packages only, and the runtime stage copies `dist/`, the SQL migrations and seeds, and runs as the non-root `node` user. Health check calls `/api/v1/health/live`. |
-| `docker-compose.yml` (new) | `db` (PostgreSQL 17 with a volume), `migrate` (one-shot `npm run migrate:up`), and `api` (starts after migrations finish). `DATABASE_URL` is built from `POSTGRES_PASSWORD`. |
-| `.dockerignore` (new) | Keeps `.env`, `node_modules`, tests, docs and `.git` out of the image. |
+| `src/modules/analytics/analytics-admin.controller.ts` | Restored `@Get('growth')`, `@Get('engagement')`, `@Get('usage')`, `@Get('features')`, `@Get('academic')`, and `@Get('parents')` handlers under `admin/analytics` v1 alongside existing `overview`, `registrations`, `recent-activity`, `recent-registrations`, and `backfill`. |
+| `src/modules/analytics/services/analytics-reports.service.ts` | Merged `growth`, `engagement`, `usage`, `features`, `academicReport`, and `parents` service logic back alongside `registrations`. |
+| `src/modules/analytics/repositories/analytics-reports.repository.ts` | Restored daily engagement/growth/usage/feature/parent aggregation queries. |
+| `src/modules/analytics/repositories/analytics-academic.repository.ts` (new) | Restored academic/exam SQL queries with `ANSWERED_SQL` updated to check both `i.selected_option_id IS NOT NULL` and `EXISTS (SELECT 1 FROM assessment_attempt_item_options io WHERE io.item_id = i.id)`. |
+| `src/modules/analytics/analytics.module.ts` | Registered `AnalyticsAcademicRepository` in module providers. |
+| `src/modules/analytics/analytics.constants.ts` | Restored `PARENT_FEATURES` and `PARTS_OF_DAY` constants. |
+| `src/modules/analytics/schemas/analytics-request.schemas.ts`, `dto/analytics.dto.ts` | Restored `growthQuerySchema`, `academicQuerySchema`, `GrowthQueryDto`, and `AcademicQueryDto`. |
+| `src/modules/analytics/schemas/analytics-response.schemas.ts` | Restored `growthSchema`, `engagementSchema`, `usageSchema`, `featuresSchema`, `academicSchema`, and `parentsSchema` response contracts and renamed the registrations inner growth subschema to `registrationGrowthSchema` to prevent symbol collision. |
+| `test/unit/analytics-lib.spec.ts` | Restored `growthQuerySchema` validation test assertions. |
 
 ## Why
 
-The API needs to be deployed on a server. Migrations are SQL files run by `node-pg-migrate`, so the image has to carry them and the stack needs a step that runs them before the API starts.
+Earlier cleanup removed the six multi-tab analytics routes from `AnalyticsAdminController` and supporting files, causing every User Analytics sub-tab in the admin portal (`Growth`, `Engagement`, `Usage`, `Features`, `Exams & Scores`, `Parents`) to receive HTTP 404 responses. Restoring these endpoints unblocks the admin dashboard without altering any existing database tables or the newer `registrations` endpoint.
 
 ## How
 
-**Debian base, not Alpine**: argon2 is a native module, and the Debian image is the safer choice. argon2 loads inside the built image.
+**Controller and service restoration**: Restored the six `@Get(...)` route handlers on `AnalyticsAdminController` using the existing `AnalyticsAdminGuard` (Admin auth guard) and Zod validation pipes (`GrowthQueryDto`, `AcademicQueryDto`, `AnalyticsRangeQueryDto`). All report aggregation methods live in `AnalyticsReportsService` so `overview`, `registrations`, and the six restored tabs share common date-range resolution and rollups.
 
-**No secrets in the image**: `.env` is excluded and read by compose through `env_file` at run time.
+**Multi-select question compatibility in Academic queries**: Updated `ANSWERED_SQL` in `AnalyticsAcademicRepository` to count an attempt item as answered when either `i.selected_option_id IS NOT NULL` or a row exists in `assessment_attempt_item_options` (`EXISTS (SELECT 1 FROM assessment_attempt_item_options io WHERE io.item_id = i.id)`), ensuring multi-select exam items are not misclassified as unanswered.
 
-**Migrations before start**: the `api` service waits for `migrate` to finish successfully, which waits for the database health check.
+**Schema deduplication**: Kept the registrations endpoint's nested `growth` object contract intact while renaming its Zod export from `growthSchema` to `registrationGrowthSchema` in `analytics-response.schemas.ts` so it does not collide with the top-level `/growth` response schema (`growthSchema`).
+
+## Decisions made
+
+**Zero database migrations for this restore.** Audited the queries against the current database schema and confirmed all required tables and columns already exist, deferring new schema columns/queries (such as `scaled_score` or `target_test` preference aggregation) to a separate scoped change.
+
+**Rebuild `dist/` and `api/_app.mjs`.** Re-ran both `nest build` and `scripts/build-vercel.mjs` after restoring the controller routes so any local server or Vercel entrypoint picks up all 11 routes immediately once restarted.
 
 ## Notes
 
-- Set `NODE_ENV=production`, the JWT and OTP secrets, SMTP, `GOOGLE_WEB_CLIENT_ID` and https `CORS_ALLOWED_ORIGINS` in `.env`, plus `POSTGRES_PASSWORD`.
-- Set `TRUST_PROXY_HOPS` to the number of reverse proxies in front of the app. The new rate limits count per client IP, so without it every user shares the proxy's IP.
-- Put HTTPS in front of port 3000. To use a managed database, remove the `db` service and set `DATABASE_URL` directly.
-- The README still says "No Docker is used or required". It was not changed in this PR.
+- Existing `overview`, `registrations`, `recent-activity`, `recent-registrations`, and `backfill` endpoints remain unchanged.
+- Any already-running local Node/Nest backend process must be restarted so the updated routes in `dist/` are served.
+- Remaining analytics gaps still outside this restore (require separate backend implementation later): calendar-month (Jan-Dec) distinct active user usage endpoint, student `SAT` / `ACT` / `Both` preference breakdown from `user_profiles`, and 1600/36 scaled score, highest score, distinct student attempt counts, and latest-attempt toggle in `/academic`.
 
 ## Next steps
 
-- Update the README with a short deploy section.
+- Restart the running backend process and verify HTTP 200 responses on `/api/v1/admin/analytics/growth`, `/engagement`, `/usage`, `/features`, `/academic`, and `/parents`.
+- Run integration tests (`test/integration/analytics.int-spec.ts`) against a test Postgres instance.
+- Plan a follow-up backend task for Jan-Dec monthly usage %, SAT/ACT exam preferences, and scaled 1600/36 scores if required by the Admin Analytics roadmap.
 
 ## Test plan
 
-**Automated tests (none added):**
-- [ ] No unit or integration tests, since there is no application code change.
+**Automated checks (unit & static checks pass locally):**
+- [x] `.\node_modules\.bin\tsc.cmd --noEmit`: 0 errors.
+- [x] `.\node_modules\.bin\nest.cmd build` and `node scripts/build-vercel.mjs`: succeeded with 0 errors; inspected compiled controller metadata confirming all 11 `admin/analytics` routes.
+- [x] `.\node_modules\.bin\oxlint.cmd --type-aware --deny-warnings src/modules/analytics test/unit/analytics-lib.spec.ts`: 0 errors, 0 warnings.
+- [x] `.\node_modules\.bin\vitest.cmd run test/unit`: 22 test files passed, 214 tests passed.
 
-**Manual checks (local):**
-- [x] `docker build`: the image builds.
-- [x] `require('argon2')` inside the image: loads.
-- [x] `dist/main.js` and `src/database/migrations` are present in the image.
-- [x] Start without environment variables: exits with "Invalid environment configuration: DATABASE_URL".
-- [ ] `docker compose up` with a real `.env` and database - not run. Migrations, the health check and a live request are not checked.
+**Integration and runtime checks:**
+- [ ] Run `test/integration/analytics.int-spec.ts` against Postgres - not run.
+- [ ] Hit all six restored endpoints locally with an admin bearer token after restarting the server - not checked yet.
