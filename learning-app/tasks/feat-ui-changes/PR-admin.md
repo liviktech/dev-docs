@@ -1,74 +1,75 @@
-# 2026-11-27 - user-analytics-theme (admin)
+# 2026-11-30 - user-analytics-redesign (admin)
 
 ## Summary
 
-User Analytics was seven tabbed sections with a shared filter bar. This PR replaces them with one page that shows parent and child registrations per month, filtered by year and month. It also changes the admin panel from a blue theme to an orange theme with all colours in one file, adds "Back to list" buttons, and removes some filters from the Questions page.
+Restored the User Analytics multi-tab workspace that was removed in commit `57b62b1` and redesigned its Overview, Registrations, App Usage, and Exams & Scores tabs while keeping the existing filter bar (`range`, `userType`, `platform`, `exam`, `comparison`) intact across every tab.
 
-**The build is currently failing.** `npm run build` and `npm run typecheck` stop on one unused variable, `categoryOptions` in `src/features/content/pages/questions-page.tsx` (line 102), left behind when the category filter was removed. Fix this before merging.
+Registration shares, monthly usage percentage, and exam score normalization use real backend metrics without placeholder values. Metrics that the current backend schema and endpoints do not yet provide (calendar-month Jan-Dec usage breakdown, `SAT` / `ACT` / `Both` student preference counts, and 1600/36 scaled SAT/ACT scores) display clear capability cards explaining what is missing rather than fabricating numbers.
 
-**This PR needs the matching backend change.** The new page calls `GET /admin/analytics/registrations`, and the backend change also removes the endpoints behind the old sections. The two should be released together.
+All automated checks (`tsc`, `oxlint` errors, `vite build`, and `vitest` unit/component tests) pass locally. End-to-end rendering against a restarted local backend server is not yet tested in the browser.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/features/analytics/pages/user-analytics-page.tsx` (new) | The new single User Analytics page: year and month filters, four summary cards, a monthly parent and child bar chart, and a month comparison table. |
-| `src/features/analytics/api/analytics.api.ts`, `api/analytics.queries.ts` | Added the registrations request and hook. Removed the growth, engagement, usage, features, academic and parents ones. |
-| `src/features/analytics/schemas/analytics.schemas.ts` | Added the registrations response schema. Removed the schemas for the deleted sections. |
-| `src/features/analytics/lib/filters.ts` | Removed the per section list of unsupported filters. |
-| `src/features/analytics/pages/` (7 section files and `user-analytics-layout.tsx`, deleted) | The old tabbed sections and their layout. |
-| `src/features/analytics/components/analytics-filter-bar.tsx`, `hooks/use-analytics-filters.ts` (deleted) | The old shared filter bar and its hook. |
-| `src/components/analytics/` (composed chart, date filter, heatmap, stacked bar chart, deleted) | Chart parts used only by the old sections. |
-| `src/routes/routes.tsx` | `/user-analytics/*` now loads the new page (still on demand). Child routes removed. |
-| `src/theme.css` (new) | All theme colours for light and dark, now orange, plus colours for the student and parent user types. |
-| `src/index.css` | Colour values moved out to `theme.css`, which it now imports. Added the two user type colour tokens. |
-| `src/features/audit/pages/audit-page.tsx` | The content action badge uses the theme colour instead of a fixed blue. |
-| `src/features/content/pages/question-form-page.tsx` | "Back to list" button on the Add a question page. |
-| `src/features/exams/pages/exam-editor-page.tsx` | "Back to list" button on the exam editor, next to the status badge. |
-| `src/features/content/pages/questions-page.tsx` | Removed the category, explanation and exposure filter dropdowns. |
+| `src/routes/routes.tsx` | Restored nested `/user-analytics` route tree with sub-routes for `registrations`, `usage`, `exams`, `features`, and `parents`. |
+| `src/features/analytics/pages/user-analytics-layout.tsx` (new) | Restored the tabbed User Analytics shell (`Overview`, `Registrations`, `App Usage`, `Exams & Scores`, `Features`, `Parents`) with `AnalyticsFilterBar` above `Outlet`. |
+| `src/features/analytics/components/analytics-filter-bar.tsx` (new) | Restored shared filter controls (`range`, `userType`, `platform`, `exam`, `comparison`) and custom date picker. |
+| `src/features/analytics/hooks/use-analytics-filters.ts` (new) | Restored URL-synced analytics filter state hook. |
+| `src/components/analytics/analytics-kpi-card.tsx` | Added optional `detail` subtitle line for percentages and supporting breakdowns inside KPI cards. |
+| `src/components/analytics/analytics-composed-chart.tsx`, `analytics-stacked-bar-chart.tsx`, `analytics-heatmap.tsx`, `analytics-date-filter.tsx` (new) | Restored Recharts wrapper components and date filter used across the analytics tabs. |
+| `src/features/analytics/lib/calculations.ts`, `calculations.test.ts` (new) | Pure calculation helpers (`sharePercent`, `buildUsageRateSeries`, `weightedMockScorePct`) and unit tests. |
+| `src/features/analytics/lib/filters.ts`, `api/analytics.api.ts`, `api/analytics.queries.ts`, `schemas/analytics.schemas.ts` | Added `comparison` filter support plus fetchers, React Query hooks, and Zod schemas for `/growth`, `/engagement`, `/usage`, `/features`, `/academic`, and `/parents`. |
+| `src/features/analytics/components/overview-panel.tsx` | Added role share percentages (students % and parents % of total users) and monthly usage % detail on Overview KPI cards. |
+| `src/features/analytics/pages/registrations-section.tsx` (new) | Built the Registrations tab combining student/parent share KPIs, student-vs-parent doughnut distribution, monthly registration growth chart, and embedded registration table with filters. |
+| `src/features/analytics/pages/app-usage-section.tsx` (new) | Built the App Usage tab with MAU, DAU, monthly usage % formula card and line trend, new vs returning users, and hourly/weekday heatmap. |
+| `src/features/analytics/pages/academic-section.tsx` (new) | Redesigned Exams & Scores tab with weighted mock avg %, normalized SAT vs ACT score comparison bar chart, monthly accuracy/score trends, and backend capability notices for missing SAT/ACT preference and 1600/36 scaled score fields. |
+| `src/features/analytics/pages/overview-section.tsx`, `features-section.tsx`, `parents-section.tsx` (new) | Restored Overview, Features, and Parents tab pages. |
+| `src/features/analytics/pages/growth-section.tsx`, `engagement-section.tsx`, `usage-section.tsx` (new) | Restored legacy files from commit `7010c2c` during recovery; currently unreferenced by `routes.tsx`. |
+| `src/features/analytics/pages/user-analytics-page.tsx` | Added `embedded` mode for mounting inside `RegistrationsSection` and preserved existing query params when updating registration filters. |
+| `src/features/analytics/pages/user-analytics.test.tsx` (new) | Component tests covering tab navigation, Registrations KPIs/charts, App Usage retry/error handling, Exams & Scores normalized percentages, and empty states. |
 
 ## Why
 
-The User Analytics module needed to answer one question simply: how many parents and children signed up, and how that compares with the month before. The theme change moves the panel to the orange brand colour and puts every theme colour in one place.
+Commit `57b62b1` removed the multi-tab User Analytics shell, leaving only a flat registrations view. Beyond restoring those screens so administrators can inspect growth, engagement, exam outcomes, features, and parent activity in one place, the dashboard needed explicit registration role shares, MAU-to-registered usage rates, and separated SAT/ACT score comparisons grounded strictly in verified backend data.
 
 ## How
 
-**One request for the page**: the server returns counts already grouped by month, so no individual user records are loaded.
+**Shared filter preservation**: Kept `AnalyticsFilterBar` mounted in `UserAnalyticsLayout` so changing tabs preserves active URL search params (`range`, `userType`, `platform`, `exam`, `comparison`), and updated `useRegistrationFilters` in `user-analytics-page.tsx` to merge rather than overwrite existing search params when rendered inside the `Registrations` tab.
 
-**Filters in the URL**: year and month are kept as query parameters, so a shared link shows the same view. Invalid values fall back to the current year and all months.
+**Registrations and Usage calculations**: `sharePercent(part, total)` safely guards against zero/null denominators (returning `null` instead of `NaN`) for student share, parent share, and headline `MAU / Total Users * 100`. `buildUsageRateSeries` aligns `/engagement` rolling `mau` points with `/growth` cumulative user totals by date to plot daily rolling usage rates over the active range.
 
-**Growth badge**: shows a percentage change. When the previous month had no sign ups there is no percentage, so it shows "New" or "No change".
-
-**Old links**: the route ends in `/*`, so old addresses such as `/user-analytics/growth` open the new page.
-
-**Theme tokens**: components keep reading the same token names, so only the values changed.
+**SAT/ACT normalization without misleading comparisons**: Raw SAT (out of 1600) and ACT (out of 36) scales are never merged on the frontend. With only percent accuracy/score trends returned by `/academic`, `weightedMockScorePct` weights mock averages by attempt count, and the chart compares normalized SAT vs ACT score percentages directly while surfacing explicit notices where `target_test` preference counts (`SAT` / `ACT` / `Both`) and 1600/36 scaled scores await backend support.
 
 ## Decisions made
 
-**One page instead of trimming the tabs.** The engagement, usage, feature, academic performance and parent analytics views are removed from the panel, not hidden. Reviewers should confirm that nobody still relies on them.
+**Show honest capability gaps instead of mock or inferred numbers.** Rather than synthesizing Jan-Dec calendar usage arrays, `SAT`/`ACT`/`Both` preference splits, or converted 1600/36 scaled scores in the UI, cards explain the exact missing backend fields/endpoints so administrators are never misled by fake data.
+
+**Reuse restored Recharts wrappers and schemas.** Kept `AnalyticsComposedChart`, `AnalyticsStackedBarChart`, `AnalyticsHeatmap`, `AnalyticsDateFilter`, and existing Zod + React Query conventions from pre-`57b62b1` history (`7010c2c`) instead of introducing new charting libraries.
 
 ## Notes
 
-- Only the dropdowns were removed from the Questions page. The related state and query code for category, explanation and exposure is still in the file and could be cleaned up with the build fix.
-- No test was added for the new User Analytics page.
-- `npm run format:check` reports style issues in 142 files. This was not compared against `dev`.
-- `npm run lint` shows warnings only. The `categoryOptions` one comes from this PR.
+- Three files restored from `7010c2c` (`src/features/analytics/pages/growth-section.tsx`, `engagement-section.tsx`, and `usage-section.tsx`) are not wired into `src/routes/routes.tsx` because `registrations-section.tsx` and `app-usage-section.tsx` replaced them; they can be deleted cleanly if not needed for reference.
+- `oxlint` reports two pre-existing `react(only-export-components)` warnings in `user-analytics-layout.tsx` and `recent-lists.tsx` with zero errors.
+- Backend requirements identified for future completion of Phase 2 analytics requirements:
+  1. Distinct calendar-month (Jan-Dec) active-user usage endpoint filtered by month/year.
+  2. Student exam preference distribution endpoint (`SAT`, `ACT`, `Both`) from `user_profiles.target_test` / `user_exam_preferences` without double-counting students targeting both exams.
+  3. Scaled score (`1600` / `36`), highest score, distinct student attempt count, and latest-attempt vs all-attempts toggle in `/admin/analytics/academic`.
 
 ## Next steps
 
-- Remove the unused `categoryOptions` (and the leftover filter code), then run the build again.
-- Add a test for the User Analytics page.
+- Restart the local backend server and verify all six tabs (`/overview`, `/registrations`, `/usage`, `/exams`, `/features`, `/parents`) load without 404 or schema errors.
+- Decide whether to remove the unused `growth-section.tsx`, `engagement-section.tsx`, and `usage-section.tsx` files before merging.
+- Implement the three remaining backend analytics endpoints/fields noted above if full Jan-Dec usage comparison, exam preference distribution, and scaled 1600/36 score cards are in scope for this release.
 
 ## Test plan
 
-**Automated tests (125 passing in 20 files, build failing):**
-- [x] `npm run test`: 20 test files, 125 tests passed
-- [ ] `npm run typecheck`: fails with TS6133, `categoryOptions` is declared but never read
-- [ ] `npm run build`: fails on the same error
-- [x] `npm run lint`: warnings only
-- [ ] `npm run format:check`: reports 142 files
+**Automated checks (all pass locally):**
+- [x] `.\node_modules\.bin\tsc.cmd -b`: 0 TypeScript errors.
+- [x] `.\node_modules\.bin\oxlint.cmd src/features/analytics src/components/analytics/analytics-kpi-card.tsx src/routes/routes.tsx`: 0 errors (2 pre-existing `react(only-export-components)` warnings in `user-analytics-layout.tsx` and `recent-lists.tsx`).
+- [x] `.\node_modules\.bin\vite.cmd build`: production bundle built with no errors.
+- [x] `.\node_modules\.bin\vitest.cmd run`: 22 test files passed, 133 tests passed (including 3 tests in `calculations.test.ts` and 5 tests in `user-analytics.test.tsx`).
 
 **Manual checks (local):**
-- [ ] User Analytics page against the backend (year and month filters, cards, chart, comparison table) - not run
-- [ ] Orange theme in light and dark mode, including text contrast - not run
-- [ ] "Back to list" buttons and the Questions page filters in the browser - not run
+- [ ] Verify all six analytics tabs render live data against the restarted backend without 404 errors - not checked yet.
+- [ ] Verify filter bar changes (`range`, `userType`, `platform`, `exam`, `comparison`), loading/error states, and responsive desktop/mobile layouts in browser - not checked yet.
