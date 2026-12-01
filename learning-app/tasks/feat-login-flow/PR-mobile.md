@@ -1,75 +1,71 @@
-# 2026-11-24 - rive-confetti-rate-limits-audit-headers (mobile)
+# 2026-11-30 - ui-polish-svg-icons-and-plan-flow (mobile)
 
 ## Summary
 
-Three things on this branch. The "You are all set" screen after onboarding now plays a full-screen Rive confetti animation. The app now handles the backend's new 429 rate limit answers (P1-058) with clear messages and automatic retries for answer saves. Every API request now carries audit headers (P1-059) so the backend can tie a sensitive action to one request and one device. A missing web dependency that broke the EAS build was also added.
+This PR covers the mobile app work on `feat/login-flow` after PR #22 (`56ba403`) across three commits (`dd76712`, `f113198`, `d973f95`). It introduces the P1-038 category weightage notice (`InfoNotice`) on Custom Practice Setup, replaces manual study-plan checkboxes with automatic plan completion on test finish, makes the Hub avatar tappable to open Profile, brightens the light theme with visible card borders and crisp iOS Liquid Glass buttons without forced white borders, fixes iOS bottom-tab overlap and Android bottom scroll spacing across all tab screens (`TabScrollScreen`), replaces all rendered emojis with reusable SVG icons (`AppIcon`), and ensures every delete/remove action asks for confirmation (`confirmAction`).
 
-None of this was run against the real backend or on a device. Type check and lint pass, a local Android export bundles, and a small script checked the retry helper. See "Test plan".
-
-**Sign out of all devices is not included on purpose** - see "Decisions made" below. This was a choice, not a miss.
+TypeScript (`tsc --noEmit`), ESLint (`eslint .`, 0 errors with 1 pre-existing warning in `.expo/types/router.d.ts`), and all 18 Jest test suites (100 tests) pass locally against the final code. Full interactive checks on an iOS and Android simulator or physical device were not run in this session.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/components/ui/rive-overlay.tsx` (new) | Reusable full-screen Rive animation. Autoplay, `Fit.Cover`, wrapped in a `View` with `pointerEvents="none"` so taps pass through. |
-| `src/app/(onboarding)/welcome.tsx` | Renders `<RiveOverlay>` with `assets/rive/party-popper.riv` over the screen. No layout change. |
-| `assets/rive/party-popper.riv` (new) | The confetti animation (about 230 KB). |
-| `metro.config.js` (new) | Adds `riv` to Metro asset extensions. |
-| `src/services/rate-limit.ts` (new) | Reads `Retry-After` (60 s if missing), builds the 429 messages, and runs answer saves with a shared wait-and-retry. |
-| `src/services/api-client.ts` | `ApiError` gets `retryAfterSeconds`. A 429 becomes an `ApiError` with the right message. Answer and submit calls go through the retry helper. Adds the audit headers to every request. |
-| `src/services/client-headers.ts` (new) | Builds `x-request-id`, `User-Agent` and `x-client-platform`. Native only. |
-| `src/app/(auth)/verify-email.tsx` | A rate-limited resend restarts the "Resend code" countdown at the `Retry-After` value. |
-| `package.json`, `yarn.lock` | Adds `rive-react-native`, `@lottiefiles/dotlottie-react` and `expo-crypto`. |
+| `src/components/ui/info-notice.tsx` (new) | Reusable informational callout (`InfoNotice`) using `GlassView` on iOS 26+ and bordered card styling elsewhere. |
+| `src/app/practice/setup.tsx` | Added the P1-038 category weightage notice near topic selection and switched status messages to SVG icons. |
+| `src/components/plan/plan-check.tsx` (deleted) | Removed manual plan-item checkbox component. |
+| `src/utils/active-plan-link.ts` (new) | Client-side tracker linking a started practice session, quick session, or mock exam back to its `planItemId`. |
+| `src/hooks/use-start-plan-item.ts`, `use-quick-session.ts`, `use-practice.ts`, `use-mock-exam.ts`, `src/app/mock-exams/index.tsx`, `src/hooks/use-logout.ts` | Recorded active plan links on start, marked linked plan items as `done` on completion, and cleared links on logout. |
+| `src/components/profile/profile-avatar.tsx` | Added optional `onPress` and `accessibilityLabel` so Hub headers can navigate to `/profile`. |
+| `src/components/profile/profile-picture-editor.tsx` | Sized **Cancel** and **Save photo** buttons via compact `PrimaryButton` (`size="small"`) matching **Add photo** on iOS and Android, and reused `confirmAction` for photo removal. |
+| `src/constants/theme.ts`, `src/components/auth/auth-shell.tsx` | Brightened `Colors.light` (`#FAFBFD` page background, `#FFFFFF` cards, `#DCE3EE` card border, `#475467` secondary text), updated `IosCard` with `#DCE3EE` borders and soft lift without gray inset shading, added `CardShadow`, and removed the hardcoded `BottomTabInset`. |
+| `src/components/dashboard/summary-card.tsx`, `subject-performance.tsx`, `test-history.tsx`, `question-lists.tsx` | Added `1px` borders (`theme.border`) on white dashboard cards and kept `borderWidth: 0` on the accent summary card. |
+| `src/components/ui/liquid-glass-button.tsx`, `glass-pressable.tsx`, `text-button.tsx`, `primary-button.tsx` | Removed forced white borders and milky gloss washes from iOS buttons, kept `GlassView` for translucent buttons (`tintColor="rgba(21,28,44,0.07)"`), raised `GlassPressable` and `InfoNotice` tint opacity, sharpened `TextButton` ink to `theme.text`, and added `size="small"` and `style` override to `PrimaryButton`. |
+| `src/components/ui/tab-scroll-screen.tsx` (new) | Shared tab scroll wrapper using `contentInsetAdjustmentBehavior="automatic"` on iOS and `SafeAreaView` `edges={['top']}` on Android so bottom buttons scroll cleanly above `NativeTabs` without extra whitespace. |
+| `src/app/(tabs)/hub.tsx`, `plan.tsx`, `profile.tsx`, `stats.tsx`, `tests.tsx`, `src/components/parent/parent-screen.tsx`, `src/components/hub/getting-started-hub.tsx` | Adopted `TabScrollScreen` across all student tab screens, updated `ParentScreen` bottom padding and `contentInsetAdjustmentBehavior="automatic"`, and reused `PrimaryButton` in `profile.tsx` and `getting-started-hub.tsx`. |
+| `src/components/ui/app-icon.tsx` (new), `src/components/plan/time-label.tsx` (new) | Created 32 `react-native-svg` vector icons (`AppIcon`, including custom sunrise and sunset icons for morning and evening) and reusable `TimeLabel` for plan metadata and headers. |
+| `src/components/ui/chip.tsx`, `choice-chip.tsx`, `pill-button.tsx`, `icon-button.tsx`, `status-message.tsx`, `coming-soon.tsx`, `src/components/home/section-header.tsx`, `mock-exam-card.tsx`, `src/components/practice/practice-entry-card.tsx`, `explanation-card.tsx`, `src/components/auth/choice-option.tsx`, `src/components/onboarding/choice-card.tsx`, `option-button.tsx`, `option-group.tsx`, `src/components/parent/child-tab.tsx`, `parent-access-row.tsx`, `src/components/plan/today-plan-card.tsx`, `plan-item-info.tsx`, `src/data/onboarding-options.ts`, `src/utils/plan-format.ts` | Replaced all emoji props and labels with `AppIcon` / `TimeLabel` and added `routineParts` while keeping `routineSummary` compatible. |
+| `src/app/(auth)/signup.tsx`, `signup-test.tsx`, `signup-experience.tsx`, `src/app/(onboarding)/subjects.tsx`, `learning-goals.tsx`, `welcome.tsx`, `src/app/add-plan-item.tsx`, `src/app/mock-exams/index.tsx`, `[attemptId].tsx`, `result/[attemptId].tsx`, `src/app/practice/setup.tsx`, `[sessionId].tsx`, `result/[sessionId].tsx` | Updated screens to pass SVG `icon` names instead of emojis. |
+| `src/utils/confirm-action.ts` (new), `src/components/plan/plan-item-row.tsx`, `src/hooks/use-delete-account.ts`, `src/app/parent/profile.tsx`, `src/app/parent-requests.tsx`, `src/app/add-child.tsx` | Added shared `confirmAction` confirmation dialogs across all delete, remove, revoke, and invite-cancel actions, and set `tone="accent"` on compact Plan `Start` buttons to match **Refresh plan**. |
+| `package.json`, `yarn.lock` | Updated Expo SDK 58 patch versions (`expo` `~58.1.0`, `expo-router` `~58.0.33`, `expo-glass-effect` `~58.0.6`, `jest-expo` `~58.0.16`, `@expo/ui` `~58.0.30`). |
+| `__tests__/components/ui-components.test.tsx`, `feature-components.test.tsx`, `auth-and-onboarding-components.test.tsx`, `hooks/hooks.test.tsx`, `screens/bookmarks/bookmark-questions.test.tsx`, `screens/dashboard/dashboard-and-plan-screens.test.tsx`, `screens/onboarding/onboarding-screens.test.tsx`, `screens/practice/practice-screens.test.tsx`, `screens/profile/profile-picture.test.tsx` | Updated tests for SVG icons, plan-item delete confirmation, compact photo upload buttons, iOS Liquid Glass button borders, `TabScrollScreen`, `InfoNotice`, and automatic plan completion. |
 
 ## Why
 
-The welcome screen is the first thing a student sees after finishing onboarding, so it should feel like a finish line. The backend now returns 429 on OTP, login, invite redeem and answer calls, and the app needs to explain this and not lose answers. The audit trail needs a request ID and device context from the client to be useful in disputes.
+Students previously had a manual completion checkbox on study plan items, no explanation of category weightage differences in custom practice, inconsistent button and card contrast on iOS and Android, overlapping bottom tab insets on iOS ("Add your own session") vs oversized empty bottom padding on Android, platform emojis instead of vector icons, and unconfirmed deletion of study plan sessions and invite codes.
 
 ## How
 
-**Rate limit messages**: the API client turns any 429 into an `ApiError` with the text from the spec, chosen by path (code requests, sign-in attempts, redemption attempts). `INVITE_LOCKED` gets the 5 minute lockout text. Screens already show `error.message`, so login, OTP and the invite alerts needed no change.
+**P1-038 notice and automatic plan completion**: Added `InfoNotice` on Custom Practice Setup without changing question-selection or mock exam weightage rules. Removed `PlanCheck` and stored the active `planItemId` in `active-plan-link.ts` when starting a practice session, quick session, or mock exam, marking the item `done` on completion and clearing links on logout.
 
-**Answer saves keep the student's choice**: any call ending in `/answer` or `/submit` (practice, mock exam, and section submits) waits for the `Retry-After` window on a 429 and tries again by itself. All such calls share one pause. It retries up to 3 times and gives up if the wait is over 30 seconds. No error is shown while it waits.
+**Theme, card borders, and iOS buttons**: Brightened `Colors.light` in `theme.ts` and gave both Android and iOS cards `1px` `#DCE3EE` borders against `#FAFBFD` backgrounds. Updated `LiquidGlassButton` so filled buttons render full-strength brand colors with no forced white border or milky gloss wash, while translucent `TextButton`s retain `GlassView` with a subtle `rgba(21,28,44,0.07)` tint. Extended `PrimaryButton` with `size="small"` and a `style` prop so profile photo actions and screen buttons share one primitive.
 
-**OTP resend**: the 60 second countdown already existed. A 429 on resend now sets it to the server's wait time.
+**Tab scrolling on iOS and Android**: Created `TabScrollScreen`, rendering `ScrollView` with `contentInsetAdjustmentBehavior="automatic"` directly under `ThemedView` on iOS (letting UIKit apply exact `NativeTabs` bar insets) and wrapping with `SafeAreaView` `edges={['top']}` on Android (since `NativeTabs` already bounds the bottom edge on Android).
 
-**Audit headers**: `x-request-id` is `req-<uuid v4>` (the backend accepts this format), `User-Agent` is `LearningAppMobile/<version> (<iOS|Android>; <os version>; <device model>)`, and `x-client-platform` is `ios` or `android`. They are added in the one place every request passes, so invites, link approvals and account deletion all carry them.
-
-**Build fix**: `app.json` sets `web.output` to `server`, so the EAS step `expo export:embed --eager` also bundles the web version. `lottie-react-native`'s web file imports `@lottiefiles/dotlottie-react`, which was not installed, and the build failed. Installing it fixed that step.
+**Unified SVG icons and delete confirmations**: Built `AppIcon` (`react-native-svg`) and `TimeLabel` to replace all rendered emojis across tabs, onboarding, signup, practice, mock exams, and parent screens. Built `confirmAction` (`Alert.alert` on native, `window.confirm` on web) and wired it into plan item removal, invite code cancellation, photo removal, account deletion, child unlink, and parent revoke flows.
 
 ## Decisions made
 
-**No separate answer queue.** The spec suggested a background queue with 100 ms spacing. In practice mode the student needs the right answer and explanation straight back from each save, so a queue would delay it. I used a shared wait-and-retry instead. The 60 per minute limit is hard to reach at human tapping speed, so I left out the 100 ms spacing.
+**Keep plan-session linking in client memory (`active-plan-link.ts`).** Tracking the originating `planItemId` in memory avoids changing backend start/submit contracts while working across today's and future days' sessions.
 
-**Audit headers are native only.** The backend CORS list allows only `Content-Type`, `Authorization` and `x-request-id`, so extra headers would make browser requests fail. The web app would need the backend CORS list changed first.
-
-**Sign out of all devices is not built.** The app has no button for it, and its logout does not send a `revokeAll` flag. It needs new UI, so it was left out.
+**Use `react-native-svg` (`AppIcon`) instead of platform-split icon fonts.** `react-native-svg` is already installed and mocked in Jest, lets custom sunrise/sunset artwork render identically on iOS and Android, and avoids adding `@expo/vector-icons` as a new dependency.
 
 ## Notes
 
-- `rive-react-native` and `expo-crypto` are native modules. They need a new native build (`npx expo run:android` or EAS). A Metro reload is not enough.
-- The Rive file's looping is set inside the file, not in code. If the confetti does not show, `artboardName` or `stateMachineName` may need to be passed to `RiveOverlay`.
-- Google sign-in `DEVELOPER_ERROR` and `12500` were looked at in the same session. They came from Firebase and Google Cloud setup (Android SHA-1 and OAuth clients), and `google-services.json` was updated in a separate commit. There is no other code change from it.
-- Google sign-in 429s show the generic sign-in message, with no countdown.
-- The iOS Google sign-in plugin is skipped on EAS because `GOOGLE_IOS_URL_SCHEME` is not set there. This does not affect Android builds.
+- Changes are committed on `feat/login-flow` across `dd76712`, `f113198`, and `d973f95`.
+- Jest reports an existing open-handle warning after all test suites complete when run without `--forceExit` (the process stays open after printing `18 passed, 18 total`).
 
 ## Next steps
 
-- Add a "Sign out of all devices" action if the audit trail should record `auth.session.logout_all`.
-- Allow the new headers in the backend CORS list if the web app should send them too.
+- Smoke-test the Plan tab (`Add your own session`, `Start`, `Remove` confirmation modal, morning/evening SVG icons), Profile photo upload (`Cancel` / `Save photo`), and bright card borders on physical iOS (including iOS 26) and Android devices.
 
 ## Test plan
 
-**Automated tests (type check and lint passing, no unit test files for this change):**
-- [x] `npx tsc --noEmit`: passes with no errors.
-- [x] `npx expo lint`: passes with no output.
-- [x] `rate-limit.ts` retry helper: a throwaway script showed one limited call is retried and returns `ok`, and the messages read correctly. The script was not kept.
+**Automated tests (18 suites, 100 tests passing):**
+- [x] `node node_modules\jest\bin\jest.js --runInBand`: 18 test suites passed, 100 tests passed across UI components (`ui-components.test.tsx`), feature components (`feature-components.test.tsx`), auth/onboarding components, hooks, profile picture, bookmarks, practice, mock exams, parent, results, and dashboard/plan screens.
+- [x] `node node_modules\typescript\bin\tsc --noEmit`: 0 errors.
+- [x] `node node_modules\eslint\bin\eslint.js .`: 0 errors (1 pre-existing warning in `.expo/types/router.d.ts`).
 
 **Manual checks (local):**
-- [x] `npx expo export --platform android` and `expo export:embed --eager`: both bundle with no errors after the dependency fix.
-- [ ] Confetti plays on the welcome screen and the dashboard button still works - not checked, needs a native build on a device.
-- [ ] 429 messages and the resend countdown against the real backend - not checked.
-- [ ] Rapid answer taps in practice and mock exam while the limit is hit - not checked.
-- [ ] Headers visible in backend logs and audit records - not checked.
-- [ ] EAS build after the dependency fix - not re-run.
+- [ ] Verify `TabScrollScreen` bottom spacing on Android and iOS (`Add your own session` in Plan, `Log out` footer in Profile) on a simulator or device - not run in this session.
+- [ ] Verify `confirmAction` native alert dialogs on plan item removal and invite code cancellation on device - not run in this session.
+- [ ] Verify `AppIcon` sunrise/sunset SVGs, `LiquidGlassButton` contrast without white borders on iOS 26+, and card borders on both iOS and Android - not run in this session.
