@@ -1,43 +1,47 @@
-# 2026-11-30 - qc-purchase-ui-fixes (backend)
+# 2026-12-01 - item-unification-and-invoice-payment-fix (backend)
 
 ## Summary
-
-This PR fixes Quality Check approval failing with a 500 error across companies, updates Purchase Order queries so the Products column shows product names instead of glass types and Request Date uses the source Indent Request date, and allows cross-origin loading of authenticated attachment images. Existing lots and purchase orders continue to work without breaking single-tenant or multi-tenant data.
+This PR removes the `FINISHED_GOOD` and `RAW_MATERIAL` separation from `master.item`, exposes washing stage remarks and production plan shift names to the frontend, updates purchase autofill to return tax profile details from previous purchases without falling back to `master.item`, and fixes a 500 error when recording a Final Invoice payment. Migration `214_remove_item_type_separation.sql` was run against the database, and the TypeScript build and GST unit tests pass.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/database/migrations/213_inventory_lot_code_per_company.sql` (new) | Drops the global `uq_inventory_lot_code` index and recreates it on `inventory.inventory_lot (company_id, lot_code)` where `lot_code IS NOT NULL`. |
-| `src/modules/inventory/inventory.repository.ts` | Wraps the `createLot` insert in a try/catch so PostgreSQL `23505` on `uq_inventory_lot_code` throws a `409 ConflictError` (`INVENTORY_LOT_CODE_EXISTS`) instead of an unhandled 500. |
-| `src/modules/procurement/procurement.repository.ts` | Updates `PR_FROM` to join `master.product` and aggregate `COALESCE(pi.product_name_snapshot, pd.name)` for `product_names`, updates `insertPurchaseRequest` to copy `ind.request_date` from `inventory.indent_request`, and updates `PR_SELECT` to select `COALESCE(ind.request_date, doc.request_date)` as `requestDate`. |
-| `src/app.ts` | Configures `helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } })` so authenticated attachment endpoints can be embedded as images across origins. |
+| `src/database/migrations/214_remove_item_type_separation.sql` (new) | Drops `item_type` check constraints, remaps or clears foreign keys pointing to `RAW_MATERIAL` items, deletes the 51 `RAW_MATERIAL` rows, sets `is_sales = TRUE` and `is_purchase = TRUE` on remaining items, and recreates `uq_item_combination` without `item_type`. |
+| `src/modules/final-invoice/final-invoice.repository.ts` | Adds `LEFT JOIN`s for `invoice.proforma_invoice pi` and `invoice.proforma_invoice_payment_term adv` in `insertFinalInvoicePaymentInTx` so `REMAINING_SQL` resolves without a missing FROM-clause error. |
+| `src/modules/inventory-purchase/inventory-purchase.repository.ts` | Selects `i.tax_profile_code` and `i.tax_percent` in `findPreviousPurchaseLine`. |
+| `src/modules/inventory-purchase/inventory-purchase.service.ts` | Returns `taxProfileCode` and `taxPercent` in `getPreviousPurchaseLine`, and stops falling back to `master.item` for `hsnCode` and `taxProfileCode` in `resolveItems`. |
+| `src/modules/master/item/item.repository.ts` | Removes `item_type` from `findItemByCombination` and removes the `RAW_MATERIAL` and `is_purchase` filters from `findActiveRawPurchaseItems`. |
+| `src/modules/master/item/item.schema.ts` | Makes `itemType` optional with a default of `"FINISHED_GOOD"` on `createItemSchema`. |
+| `src/modules/master/item/item.service.ts` | Sets `isSales` and `isPurchase` to `true` for all items and requires `hsnCode` and `taxProfileCode` on every active item. |
+| `src/modules/production-plan/production-plan.types.ts` | Adds `shift_names` to `ProductionPlanListRow` and `shiftNames` to `ProductionPlanListItemDto`. |
+| `src/modules/production-plan/production-plan.repository.ts` | Aggregates distinct shift names from `production.production_plan_line` and `master.shift` in `listPlans`. |
+| `src/modules/production-plan/production-plan.service.ts` | Maps `shiftNames` in `toListItem`. |
+| `src/modules/production-plan/production-plan-approve-request.repository.ts` | Aggregates `shift_names` onto `PlanApproveRequestRow` from `production_plan_line` and `master.shift`. |
+| `src/modules/production-scan/production-scan.types.ts` | Adds `washing` to `ScanStageConfig` and `{ kind: "WASHING"; remark?: string }` to `ScanStageDetail`. |
+| `src/modules/production-scan/production-scan.repository.ts` | Queries `sales.order_booking_item_washing_detail` (`remark`) inside `findStageConfig`. |
+| `src/modules/production-scan/production-scan.service.ts` | Maps `case "WASH"` in `stageDetailFor` to `{ kind: "WASHING", remark }`. |
+| `src/modules/superadmin/superadmin.repository.ts` | Removes `RAW_MATERIAL` and `FINISHED_GOOD` special-casing when cloning company items. |
+| `src/modules/work-order/work-order-inventory.service.ts` | Matches `master.item` directly by glass type, colour, and thickness instead of joining `RAW_MATERIAL` to `FINISHED_GOOD`. |
+| `src/shared/gst/gst-invoice-source.repository.ts` | Removes `item_type = 'FINISHED_GOOD' AND is_sales` from fallback HSN lookup. |
 
 ## Why
-
-1. **Quality Check approval failure**: `next_business_code('LOT', p_company_id => ...)` generates lot numbers per company (so two companies can both get `LOT-20261130-101` on the same day), while `uq_inventory_lot_code` was unique globally without `company_id`. Approving a Quality Check in a second company hit a `23505` duplicate key error and surfaced as a generic 500.
-2. **Purchase Order Products and Request Date**: Both the Purchase Order list and the New Purchase selection table read from `PR_SELECT` / `PR_FROM`. `PR_FROM` was aggregating item/glass type names instead of `master.product` names, and `insertPurchaseRequest` omitted `request_date`, causing PostgreSQL to default every Purchase Order to `CURRENT_DATE` instead of the Indent Request's date.
-3. **Quality Check photo preview**: When the frontend and backend run on different origins (for example `localhost:5173` and `localhost:5100`), Helmet's default `Cross-Origin-Resource-Policy: same-origin` header blocked `<img>` tags from loading attachment files.
+Hidden `RAW_MATERIAL` items without HSN codes (such as `ITM-16`) were blocking per-item GST calculation on Proforma Invoices even when a valid item existed for that glass type, thickness, and colour combo. Purchases needed to autofill HSN, supplier product code, and tax profile or tax amount strictly from previous purchases rather than `master.item`. Operators also needed washing stage remarks in production scan, shift names in Production Plan Approve Requests, and a fix for a 500 error when recording Final Invoice payments.
 
 ## How
+**Unified `master.item` table**: Migration `214_remove_item_type_separation.sql` remaps or nulls foreign key references from `master.product`, `inventory.inventory_purchase_item`, `inventory.indent_request_item`, and `inventory.purchase_request_item` before deleting all `RAW_MATERIAL` rows and enforcing uniqueness on `(company_id, LOWER(product_name), glass_type_code, color_code, thickness_mm)`.
 
-**Scope lot code uniqueness per company**: Migration `213_inventory_lot_code_per_company.sql` replaces `uq_inventory_lot_code` with `(company_id, lot_code) WHERE lot_code IS NOT NULL`. In `createLot`, if a duplicate `lot_code` is ever submitted within the same company, the repository catches `23505` on `uq_inventory_lot_code` and throws `ConflictError`.
+**Previous-purchase-only tax and HSN**: `getPreviousPurchaseLine` now returns `taxProfileCode` and `taxPercent` alongside `hsnCode`, `supplierItemCode`, and `taxAmount`, while `resolveItems` keeps only what the purchase line itself supplies.
 
-**Resolve product names and indent request date on Purchase Orders**: `PR_FROM` now joins `master.product pd` on `pd.company_id = pi.company_id AND pd.code = COALESCE(pi.product_code, it.product_code)` to match `INDENT_FROM`. `insertPurchaseRequest` uses `INSERT ... SELECT ... FROM inventory.indent_request` to copy `ind.request_date`, and `PR_SELECT` reads `COALESCE(ind.request_date, doc.request_date)` so existing Purchase Orders also display their Indent Request date.
+**Final Invoice payment lock query**: `insertFinalInvoicePaymentInTx` selects `REMAINING_SQL`, which references `pi` and `adv` via `ADVANCE_SHARE_SQL`. Adding `LEFT JOIN`s for `invoice.proforma_invoice pi` and `invoice.proforma_invoice_payment_term adv` while keeping `FOR UPDATE OF fi` resolves the missing FROM-clause error without locking the joined tables.
 
-**Allow cross-origin image embedding**: `app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }))` allows the frontend origin to render authenticated attachment responses while `cors` and `requireAuth` still enforce origin and session checks.
-
-## Decisions made
-
-**Use `COALESCE(ind.request_date, doc.request_date)` in `PR_SELECT` alongside copying on insert.** Instead of writing a backfill migration for existing `inventory.purchase_request` rows, `PR_SELECT` falls back to `ind.request_date` while `insertPurchaseRequest` writes the indent date on new records so sorting/filtering on `doc.request_date` stays accurate going forward.
+**Washing remarks and plan shifts**: `findStageConfig` reads `order_booking_item_washing_detail` for `WASH` stages, and both `listPlans` and `production-plan-approve-request` aggregate `shift_names` from `production_plan_line` joined with `master.shift`.
 
 ## Test plan
-
-**Automated tests (46 passing):**
-- [x] `npm test` (`src/**/*.test.ts`): 46 tests across 6 suites passed.
-- [x] `npx tsc -p tsconfig.json --noEmit`: exited with code 0.
+**Automated tests (6 passing):**
+- [x] `src/shared/gst/line-tax-resolver.test.ts` and `src/shared/gst/line-tax.test.ts`: 6/6 tests passed via `node --import tsx --test src/shared/gst/*.test.ts`.
+- [x] TypeScript build (`npm run build` / `tsc`): passed with exit code 0.
 
 **Manual checks (local):**
-- [x] Ran `npm run migrate` against the dev database and confirmed `213_inventory_lot_code_per_company.sql` applied cleanly.
-- [x] Verified Quality Check approval (`QC-20261130-101`) in a rolled-back dry run and live in the browser.
-- [x] Verified `PR_SELECT` / `PR_FROM` against live `inventory.purchase_request` records and confirmed product names and indent request dates match in the browser.
+- [x] Ran `npm run migrate` against Neon DB: `214_remove_item_type_separation.sql` applied cleanly and removed all 51 `RAW_MATERIAL` rows, leaving 166 unified items.
+- [ ] Record Payment on Final Invoice in browser: not re-tested via UI after the `insertFinalInvoicePaymentInTx` fix; verified SQL joins match `LIST_BASE_FROM`.

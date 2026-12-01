@@ -1,46 +1,49 @@
-# 2026-11-30 - qc-purchase-ui-fixes (frontend)
+# 2026-12-01 - ui-fixes-purchase-autofill-and-ewb-alignment (frontend)
 
 ## Summary
-
-This PR updates the Quality Check, Purchase, Purchase Order, Purchase Return, and Enquiry screens to align modal layouts, typography, table column widths, photo previews, and confirmation flows with the rest of the application. No backend API contracts were broken, and all changes were verified in the browser.
+This PR implements today's frontend fixes across Production Scan, Production Plan, Order Booking, Items, Purchases, Parties, and e-Way Bill preview. It disables the Reject piece button once all stages are complete, displays washing stage remarks and Production Plan shifts, removes the `FINISHED_GOOD` / `RAW_MATERIAL` separation in Items and Purchases, switches purchase autofill to use previous purchases only, fixes JSX and duplicate-key errors in `party-dialog.tsx`, and aligns the Goods Details table in the e-Way Bill slip.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/components/ui/confirm-action-modal.tsx` | Added an optional `pendingMessage` prop that renders an inline status banner with a `Loader` while `isPending` is true. |
-| `src/components/ui/detail-cards-dialog.tsx` | Added `colSpan?: 2 | 3` to `DetailFieldItem` so fields can span 2 columns in the 3-column grid. |
-| `src/components/ui/photo-preview-modal.tsx` | Replaced the custom circular close button with the reusable `CloseIconButton` component. |
-| `src/features/inventory/purchase-tab.tsx` | Added `ConfirmActionModal` confirmations with informative `pendingMessage` loaders for both **Approve Bill** and **Reopen Bill** actions. |
-| `src/features/inventory/components/purchase-dialog.tsx` | Moved **Invoice / Bill / Receipt** after **Supplier Description** (below **Invoice Date**), widened **HSN** (`min-w-[120px]`) and **Rate** (`min-w-[176px] w-44`), reordered Additional Charges to **S.no -> Charge -> Remarks -> Amount (₹) -> Actions** with a total footer row, moved the percentage tax amount inline beside the Tax Profile select, and narrowed the **Tax** column back to `min-w-[140px]` once rows are confirmed. |
-| `src/features/inventory/components/purchase-view-dialog.tsx` | Removed **QA Done By**, **QA Remarks**, and the unused `QA_DONE_BY_LABEL` map. |
-| `src/features/inventory/components/purchase-reference-cards.tsx` | Updated the **Remark** cell in `PurchaseChargesBreakdown` to `font-semibold text-slate-800` to match the rest of the modal. |
-| `src/features/inventory/purchase-return-tab.tsx` | Moved the **All** filter tab to the end (`Pending Approval`, `Approved`, `Cancelled`, `All`). |
-| `src/features/inventory/components/purchase-return-view-dialog.tsx` | Removed `sm:col-span-2` from **Reason** so **Remarks** sits directly below **Kept At**. |
-| `src/features/inventory/qc/quality-check-tab.tsx` | Renamed **Purchase No** to **Purchase Number**, made purchase numbers clickable to open `PurchaseViewDialog`, replaced `ThumbsUp` with `CheckCircle2`, and removed `canRemovePhotos` from `QcViewDialog`. |
-| `src/features/inventory/qc/queries.ts` | Added `useQcAttachmentUrls` hook to fetch authenticated QC attachments into same-origin `blob:` URLs with cleanup on unmount. |
-| `src/features/inventory/qc/qc-form-dialog.tsx` | Redesigned the modal into framed section cards (`Quality Check Details`, `Products`, `Remarks & Photos`), added inline tick/edit row confirmation (`ConfirmActionButton` / `EditActionButton` / `FormCloseButton`), disabled number spinners on `Received` / `Rejected` inputs, updated photo upload to the dashed **Upload photos** button with previews, added uploaded photo viewing (`PhotoPreviewModal`) and staged deletion (only deleted on **Save**), and hid the form modal while previewing photos. |
-| `src/features/inventory/qc/qc-view-dialog.tsx` | Redesigned to match `PurchaseViewDialog` / `PurchaseReturnViewDialog` (`CARD`, `FRAMED_TABLE`, `GeneralField`, `StatusLabel`, and `Status History`), showed only `purchaseNo` in **Purchase Number**, replaced `ThumbsUp` with `CheckCircle2`, updated **Edit** button styling, removed the footer **Close** button and photo delete action, and wired clickable photo thumbnails to `PhotoPreviewModal` (hiding the view modal while previewing). |
-| `src/features/procurement/procurement-tabs.tsx` | Renamed the **Order Status** kebab menu item on Purchase Orders to **Update Order Status**. |
-| `src/features/enquiries/enquiry-view-modal.tsx` | Moved **Remarks** into **General Details** right after **Visit ID** with `colSpan: 2` (below **Sales Rep** and **Source**) and removed the separate **Remarks** section. |
+| `src/features/production-scan/scan-detail-page.tsx` | Disables the Reject piece button when `!currentStage` (all stages completed) with a tooltip. |
+| `src/features/pwa/work-orders/mobile-piece-detail.tsx` | Disables the mobile Reject piece button when `!currentStage`. |
+| `src/features/production-scan/types.ts` | Adds `{ kind: 'WASHING'; remark?: string }` to `StageDetail`. |
+| `src/features/production-scan/components/stage-work-panel.tsx` | Adds `WASHING` case to `stageView` to show the stage remark. |
+| `src/features/production-scan/stage-utils.ts` | Adds `WASHING` case to `describeStage` for the execution log. |
+| `src/features/pwa/work-orders/stage-format.ts` | Adds `WASHING` case to `stageSpecs` for mobile piece detail. |
+| `src/features/production-plan/api.ts` | Adds optional `shiftNames` to `ProductionPlanListItem` and `shift_names` to `PlanApproveRequest`. |
+| `src/features/production-plan/plan-approve-requests-dialog.tsx` | Displays Shift on both `RequestCard` and `NewPlanCard` in the Approve Requests modal. |
+| `src/features/order-booking/header-detail-tab.tsx` | Renames the kebab menu action from `Manager Approve` to `Approve`. |
+| `src/features/items/items-page.tsx` | Removes the hardcoded `itemType: 'FINISHED_GOOD'` filter so all items are listed. |
+| `src/features/pwa/master/heavy-adapters.tsx` | Removes `itemType: 'FINISHED_GOOD'` from the mobile items query and always displays HSN and GST rate. |
+| `src/features/inventory/purchase-api.ts` | Adds `taxProfileCode` and `taxPercent` to `fetchPreviousPurchaseLine` return type. |
+| `src/features/inventory/use-previous-purchase-fill.ts` | Removes `itemValues` fallback and adds `taxType`, `taxProfileCode`, and `taxPercent` autofill from previous purchases. |
+| `src/features/inventory/components/purchase-dialog.tsx` | Removes `RAW_MATERIAL` and `isPurchase` item filters and stops prefilling `hsnCode` from `master.item`. |
+| `src/features/pwa/inventory/mobile-purchase-form.tsx` | Removes `RAW_MATERIAL` and `isPurchase` item filters and stops prefilling `hsnCode` from `master.item`. |
+| `src/features/parties/party-dialog.tsx` | Removes unclosed duplicate `<td>`, duplicate address table `<th>` columns, duplicate `DeleteRowButton`, and duplicate `latitude` / `longitude` keys. |
+| `src/features/e-way-bill/components/ewaybill-slip.tsx` | Matches `<th>` and `<td>` column alignments, adds explicit column widths, and restores internal vertical cell borders in the Goods Details table. |
 
 ## Why
-
-Several inventory, procurement, and enquiry screens had inconsistent layouts, typography, or missing safeguards compared to the rest of the application: Approve/Reopen Bill ran immediately without confirmation, QC modals used a different card/table style and lacked photo gallery/staged deletion support, cross-origin `<img>` requests failed for QC photos, and field placements in New Purchase, Purchase Return Details, and Enquiry Details needed alignment.
+Users needed completed work order pieces locked against accidental rejection, washing remarks visible to shop-floor operators, shifts visible in Production Plan Approve Requests, and a simpler `Approve` label in Order Booking. Removing `FINISHED_GOOD` / `RAW_MATERIAL` filtering aligned the Items page with GST resolution, while restricting purchase autofill to previous purchases ensures HSN, supplier product code, and tax profile or tax amount reflect prior vendor bills. The `party-dialog.tsx` and `ewaybill-slip.tsx` edits resolved Vite parse errors and misaligned Goods Details table cells.
 
 ## How
+**Reject piece guard**: Uses `!currentStage` (from `currentStageOf(wo)`) to disable Reject piece on both desktop and mobile once every routing stage is `COMPLETED`.
 
-**Staged photo deletion and blob preview in Quality Check**: `useQcAttachmentUrls` fetches each QC attachment with `credentials: 'include'` and creates `blob:` URLs (revoked on cleanup) so thumbnails, `PhotoPreviewModal`, and downloads work across origins. In `QcFormDialog`, clicking remove on an existing photo adds its ID to `removedAttachmentIds` and hides it locally; `removePhoto.mutateAsync` only runs when the user clicks **Save**, so **Cancel** or **Close** leaves server attachments untouched.
+**Washing stage remarks**: Handles `kind === 'WASHING'` across `stageView`, `describeStage`, and `stageSpecs` so saved washing remarks display identically to other stages.
 
-**Modal switching for Photo Preview**: Both `QcViewDialog` and `QcFormDialog` keep their dialog `open` / `isOpen` bound to `previewIndex === null`, so opening `PhotoPreviewModal` closes the parent dialog and closing `PhotoPreviewModal` restores it with state intact.
+**Previous-purchase-only autofill**: `usePreviousPurchaseFill` switches `taxType` between `PERCENT` and `AMOUNT` based on whether the matched previous purchase used a tax profile (`taxProfileCode` / `taxPercent`) or a fixed `taxAmount`, and `purchase-dialog.tsx` / `mobile-purchase-form.tsx` no longer copy `hsnCode` from `master.item`.
 
-**Unified Bill Confirmation**: `PurchaseTab` uses a single `billAction` state (`approve` or `reopen`) with `ConfirmActionModal` and `pendingMessage`, avoiding duplicate modal markup while giving clear feedback on slow requests.
+**e-Way Bill Goods Details CSS**: Adds `.r` and `.c` alignment classes to both `th` and `td`, sets column widths on `thead`, and scopes `border-left: 0` / `border-right: 0` to `:first-child` and `:last-child`.
+
+## Bugs found while testing (already there before, not fixed here)
+**1. Unused `SUCCESS` import in `new-pi-page.tsx`.** `tsc -b` reported `src/features/pi-status/new-pi/new-pi-page.tsx(20,1): error TS6133: 'SUCCESS' is declared but its value is never read`. Left untouched as it is unrelated to these changes.
 
 ## Test plan
-
 **Automated tests:**
-- [x] `npx tsc -b tsconfig.json`: exited with code 0.
+- [x] TypeScript check (`tsc -b rubine-toughened-glass-frontend`): 0 errors in all modified files (only the pre-existing unused `SUCCESS` import in `new-pi-page.tsx`).
+- [ ] `npm run build` (`vite build && tsc -b`): `vite build` passed before the `party-dialog.tsx` and `ewaybill-slip.tsx` edits; after `party-dialog.tsx`, `vite build` failed on a missing local `lightningcss.win32-x64-msvc.node` native binary in the sandbox environment.
 
 **Manual checks (local):**
-- [x] Tested all Quality Check flows (Enter, Edit, View, Approve, photo upload, photo preview gallery, staged photo removal on Save vs Cancel, and clickable Purchase Number) in the browser.
-- [x] Tested Purchase Order (`Products` column, `Update Order Status` label, dynamic `Request Date`), New Purchase modal layout and inline tax alignment, Purchase `Approve Bill` / `Reopen Bill` confirmation modals, Purchase Details, Purchase Return tab order and Details layout, and Enquiry Details `Remarks` placement in the browser.
+- [ ] Verify e-Way Bill slip Goods Details alignment, Record Payment on Final Invoice, and Purchase previous-line autofill in the browser (not run directly after the final edits).
