@@ -25,7 +25,13 @@ How to set up the Rubine Glass automated tests, run them, and read the results.
 
 ## 2. Before you start
 
-- Install **Node.js** (LTS) and **Git**.
+- Install **Node.js 20+** (22 LTS recommended) and **Git**.
+- On Windows, if PowerShell blocks `npm` or `npx` scripts, run once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
 - Ask an admin for a test login. An admin creates it with `npm run tenant:create`.
 
 ## 3. Setup steps
@@ -52,7 +58,12 @@ The setup asks: **Deployed dev site** or **Local servers**.
 | Choice | Meaning |
 | --- | --- |
 | `deployed` | Tests the dev site on Vercel. Nothing to start. This is the default. |
-| `local` | Tests your own machine (frontend `http://localhost:5173`). The tests start the backend and frontend for you. Both projects must be next to this repo. |
+| `local` | Tests your own machine (frontend `http://localhost:5173`, backend `http://localhost:5100/api/v1`). Playwright starts the backend and frontend for you. |
+
+**Extra requirements for `local` mode:**
+- Both `rubine-toughened-glass-frontend` and `rubine-toughened-glass-backend` must be cloned next to this repo (or set `FRONTEND_DIR` and `BACKEND_DIR` in `.env`).
+- Both projects must already have `npm install` run, their own `.env` files configured, and your local **PostgreSQL database + migrations** running.
+- Ports `5173` and `5100` must be free before starting Playwright.
 
 To change it later, edit `.env`: `TARGET=local` or `TARGET=deployed`.
 
@@ -67,14 +78,25 @@ TENANT_PASSWORD=<password>
 - Every test signs in as this user, so all test data stays inside this one test company.
 - You can fill it during setup or edit `.env` afterwards. `.env` is private and never committed.
 
+**Optional `.env` settings** (see `.env.example` for all options):
+- `TENANT_B_MOBILENUMBER` / `TENANT_B_PASSWORD` — second test company admin for `tests/security` tenant-isolation checks (skipped if empty).
+- `TEST_COMPANY_ID`, `SUPERADMIN_MOBILENUMBER`, `SUPERADMIN_PASSWORD` — used by admins for `npm run tenant:create` and `npm run cleanup`.
+- `READ_ONLY=true` — blocks every write request (safe for production).
+- `BROWSER_CHANNEL=chrome` (or `msedge`) — use installed Chrome/Edge instead of Playwright's Chromium.
+- `SINGLE_TAB=true` — run all browser tests sequentially in one visible tab.
+
 ### Step 5. Run the tests
 
 | What | Command |
 | --- | --- |
+| Interactive menu (pick any suite) | `npm start` |
 | Everything, in one go | `npx playwright test` |
+| Safe read-only check (no writes) | `npm run test:readonly` |
+| Fast smoke / login / API checks | `npm run test:smoke`, `npm run test:login`, `npm run test:api`, `npm run test:endpoints` |
 | One module (example: Sales, UI tests only) | `npx playwright test "sales.*ui\.spec" --project=e2e` |
 | One whole folder (example: all Sales tests) | `npx playwright test tests/sales` |
 | All UI (screen) tests | `npm run test:ui` |
+| Visual test runner (Playwright UI mode) | `npm run watch` |
 | Watch the browser while it runs | add `--headed`, for example `npx playwright test --headed` |
 
 How the module command works: the text in quotes is matched against the test file names. `sales.*ui\.spec` means "files with `sales` in the path and ending in `ui.spec`". Change `sales` to another module name to run that one.
@@ -88,7 +110,8 @@ How the module command works: the text in quotes is matched against the test fil
 ### Step 6. See the result
 
 ```powershell
-npx playwright show-report
+npm run report
+# or: npx playwright show-report
 ```
 
 The report opens in your browser. It lists every test as passed, failed or skipped. Click a failed test to see the error, screenshot, video and trace. Press `Ctrl+C` in the terminal to close the report.
@@ -112,3 +135,29 @@ Each run replaces the previous report.
 - Click a failed test to see the error. The failing line is also marked in the code.
 - The **Test Results** tab at the bottom shows the full log.
 - Tick **Show trace viewer** before a run to get a step-by-step replay of the test.
+
+## 5. Swagger API Explorer (Interactive API Testing)
+
+To browse and run backend APIs interactively in a local Swagger UI (`http://localhost:4010`):
+
+1. If `TARGET=local`, make sure your local backend is already running first (unlike Playwright tests, the API Explorer does not auto-start it).
+2. Sync real IDs and sample payloads from your connected database:
+
+```powershell
+npm run api:sync-examples
+```
+
+3. Start the Swagger UI:
+
+```powershell
+npm run api:explorer
+```
+
+Inside the Swagger UI you can test single endpoints with **Execute**, run one module with its **▶** button in the sidebar, or run all endpoints with **▶ Run All** (use **⟳ Reload spec** after re-running `api:sync-examples`).
+
+## 6. Troubleshooting
+
+- **Login fails after changing `TARGET` or `TENANT_MOBILENUMBER`:** Delete the `.auth/` folder and re-run so a fresh session is created.
+- **Port `5100` or `5173` already in use (`TARGET=local`):** Stop any already-running local backend/frontend servers before running `npx playwright test`.
+- **Rate limit on `deployed`:** Messages like `waiting N sec to retry` are normal — the test pauses automatically until the 300 req / 15 min IP limit resets.
+- **PowerShell blocks `npm` scripts:** Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` in PowerShell.

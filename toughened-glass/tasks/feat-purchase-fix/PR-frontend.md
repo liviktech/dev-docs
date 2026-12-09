@@ -1,49 +1,55 @@
-# 2026-12-01 - ui-fixes-purchase-autofill-and-ewb-alignment (frontend)
+# 2026-12-08 - dashboard-redesign-party-guard-and-invoice-remarks (frontend)
 
 ## Summary
-This PR implements today's frontend fixes across Production Scan, Production Plan, Order Booking, Items, Purchases, Parties, and e-Way Bill preview. It disables the Reject piece button once all stages are complete, displays washing stage remarks and Production Plan shifts, removes the `FINISHED_GOOD` / `RAW_MATERIAL` separation in Items and Purchases, switches purchase autofill to use previous purchases only, fixes JSX and duplicate-key errors in `party-dialog.tsx`, and aligns the Goods Details table in the e-Way Bill slip.
+
+This PR covers today's frontend updates across the Dashboard, Party module route guard, and Final Invoice detail modal. The dashboard is redesigned from 6 full-width stacked sections into a 3-row by 2-column (50/50) grid with inline `Breakdown | Pipeline | Trend` tabs (defaulting to `Pipeline`), an `All` full-analytics popup showing the active date range as a read-only pill, and smooth bar-fill and tab-switch animations. It also fixes Master Data route guards so users with Party rights are not redirected back to `/`, and updates Final Invoice details to display Payment Remarks and Approval Remarks side by side.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/features/production-scan/scan-detail-page.tsx` | Disables the Reject piece button when `!currentStage` (all stages completed) with a tooltip. |
-| `src/features/pwa/work-orders/mobile-piece-detail.tsx` | Disables the mobile Reject piece button when `!currentStage`. |
-| `src/features/production-scan/types.ts` | Adds `{ kind: 'WASHING'; remark?: string }` to `StageDetail`. |
-| `src/features/production-scan/components/stage-work-panel.tsx` | Adds `WASHING` case to `stageView` to show the stage remark. |
-| `src/features/production-scan/stage-utils.ts` | Adds `WASHING` case to `describeStage` for the execution log. |
-| `src/features/pwa/work-orders/stage-format.ts` | Adds `WASHING` case to `stageSpecs` for mobile piece detail. |
-| `src/features/production-plan/api.ts` | Adds optional `shiftNames` to `ProductionPlanListItem` and `shift_names` to `PlanApproveRequest`. |
-| `src/features/production-plan/plan-approve-requests-dialog.tsx` | Displays Shift on both `RequestCard` and `NewPlanCard` in the Approve Requests modal. |
-| `src/features/order-booking/header-detail-tab.tsx` | Renames the kebab menu action from `Manager Approve` to `Approve`. |
-| `src/features/items/items-page.tsx` | Removes the hardcoded `itemType: 'FINISHED_GOOD'` filter so all items are listed. |
-| `src/features/pwa/master/heavy-adapters.tsx` | Removes `itemType: 'FINISHED_GOOD'` from the mobile items query and always displays HSN and GST rate. |
-| `src/features/inventory/purchase-api.ts` | Adds `taxProfileCode` and `taxPercent` to `fetchPreviousPurchaseLine` return type. |
-| `src/features/inventory/use-previous-purchase-fill.ts` | Removes `itemValues` fallback and adds `taxType`, `taxProfileCode`, and `taxPercent` autofill from previous purchases. |
-| `src/features/inventory/components/purchase-dialog.tsx` | Removes `RAW_MATERIAL` and `isPurchase` item filters and stops prefilling `hsnCode` from `master.item`. |
-| `src/features/pwa/inventory/mobile-purchase-form.tsx` | Removes `RAW_MATERIAL` and `isPurchase` item filters and stops prefilling `hsnCode` from `master.item`. |
-| `src/features/parties/party-dialog.tsx` | Removes unclosed duplicate `<td>`, duplicate address table `<th>` columns, duplicate `DeleteRowButton`, and duplicate `latitude` / `longitude` keys. |
-| `src/features/e-way-bill/components/ewaybill-slip.tsx` | Matches `<th>` and `<td>` column alignments, adds explicit column widths, and restores internal vertical cell borders in the Goods Details table. |
+| `src/features/dashboard/dashboard-page.tsx` | Changed the sections container to a responsive 2-column grid (`lg:grid-cols-2`) so sections sit 50/50 in 3 rows on desktop. |
+| `src/features/dashboard/components/dashboard-section.tsx` | Added full-height card alignment, hover shadow transition, and an `All` expand button in the section header bar. |
+| `src/features/dashboard/components/dashboard-tabbed-section.tsx` (new) | Shared 50%-width section shell with a segmented tab bar, snappy tab-switch panel, and a Full Analytics modal showing all charts side by side plus a read-only selected date range pill. |
+| `src/features/dashboard/components/breakdown-chart.tsx` | Added `.dashboard-bar-fill` and width transition on horizontal pipeline bars. |
+| `src/features/dashboard/components/sales-rep-filter.tsx` | Narrowed the select width (`w-36 sm:w-40`) to fit inside 50%-width section headers. |
+| `src/features/dashboard/components/order-booking-filters.tsx` | Narrowed the select width (`w-36 sm:w-40`) to fit inside 50%-width section headers. |
+| `src/features/dashboard/sections/enquiry-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
+| `src/features/dashboard/sections/order-booking-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
+| `src/features/dashboard/sections/pi-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
+| `src/features/dashboard/sections/work-order-section.tsx` | Switched to `DashboardTabbedSection` with `Pipeline` (default) and `Trend` tabs and `dateRange` passed to the modal. |
+| `src/features/dashboard/sections/final-invoice-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
+| `src/features/dashboard/sections/dispatch-section.tsx` | Switched to `DashboardTabbedSection` with `Pipeline` (default) and `Trend` tabs and `dateRange` passed to the modal. |
+| `src/index.css` | Added `@keyframes dashboard-bar-grow` and `@keyframes dashboard-tab-switch` (with `prefers-reduced-motion: reduce` support). |
+| `src/features/auth/auth-context.tsx` | Exported `masterScreenOf` so route guards can reuse the same Master Data screen check. |
+| `src/features/auth/guards.ts` | Updated `createPermissionGuard` to check `master_data_<screen>_<action>` rights for Master Data screens (such as Party) instead of falling through to a redirect. |
+| `src/features/final-invoices/types.ts` | Added `approvalRemarks` to `FinalInvoiceRecord` and `approval_remarks` to `ApiFinalInvoiceItem`. |
+| `src/features/final-invoices/api.ts` | Mapped `item.approval_remarks` to `approvalRemarks` in `mapApiToFinalInvoiceRecord`. |
+| `src/features/final-invoices/components/final-invoice-detail-modal.tsx` | Replaced the single `Remarks` block with side-by-side `Payment Remarks` and `Approval Remarks` cards (spanning full width when only one is present). |
+| `src/features/order-booking/order-booking-pdf.ts` | No real change (empty comment `/*  */` added). |
 
 ## Why
-Users needed completed work order pieces locked against accidental rejection, washing remarks visible to shop-floor operators, shifts visible in Production Plan Approve Requests, and a simpler `Approve` label in Order Booking. Removing `FINISHED_GOOD` / `RAW_MATERIAL` filtering aligned the Items page with GST resolution, while restricting purchase autofill to previous purchases ensures HSN, supplier product code, and tax profile or tax amount reflect prior vendor bills. The `party-dialog.tsx` and `ewaybill-slip.tsx` edits resolved Vite parse errors and misaligned Goods Details table cells.
+
+The previous dashboard stacked 6 full-width sections vertically, making the page long to scan. Moving to a 3x2 grid with tabs keeps all 6 modules compact while preserving full multi-chart comparison inside the `All` popup. Separately, users with Party rights could see the Party menu item (via `canModule`) but were redirected to `/` on navigation because `createPermissionGuard` did not apply the same `master_data_<screen>_<action>` lookup. On Final Invoices, approval remarks previously overwrote payment remarks, so the modal now displays both fields together.
 
 ## How
-**Reject piece guard**: Uses `!currentStage` (from `currentStageOf(wo)`) to disable Reject piece on both desktop and mobile once every routing stage is `COMPLETED`.
 
-**Washing stage remarks**: Handles `kind === 'WASHING'` across `stageView`, `describeStage`, and `stageSpecs` so saved washing remarks display identically to other stages.
+**Tabbed 50/50 dashboard sections**: Each section builds a `views` list and passes it to `DashboardTabbedSection`, keeping all existing React Query hooks, URL filters, permission checks, and drill-down routes untouched. Keeping `DashboardCard` mounted outside the `key={current.id}` inner wrapper avoids re-triggering the page-level `.content-reveal-item` stagger delay when switching tabs.
 
-**Previous-purchase-only autofill**: `usePreviousPurchaseFill` switches `taxType` between `PERCENT` and `AMOUNT` based on whether the matched previous purchase used a tax profile (`taxProfileCode` / `taxPercent`) or a fixed `taxAmount`, and `purchase-dialog.tsx` / `mobile-purchase-form.tsx` no longer copy `hsnCode` from `master.item`.
+**Read-only date range in modal**: `DashboardTabbedSection` accepts `dateRange` (`{ from, to }`) and renders `describeRange(dateRange)` inside a white pill with a cyan calendar icon in the modal header.
 
-**e-Way Bill Goods Details CSS**: Adds `.r` and `.c` alignment classes to both `th` and `td`, sets column widths on `thead`, and scopes `border-left: 0` / `border-right: 0` to `:first-child` and `:last-child`.
+**Master Data route guard**: `createPermissionGuard` calls `masterScreenOf(moduleCode)` and checks `user.access.rights` for `master_data_<screen>_<action>` (expanding `control` to `add` or `edit`), matching `canModule` in `auth-context.tsx`.
 
-## Bugs found while testing (already there before, not fixed here)
-**1. Unused `SUCCESS` import in `new-pi-page.tsx`.** `tsc -b` reported `src/features/pi-status/new-pi/new-pi-page.tsx(20,1): error TS6133: 'SUCCESS' is declared but its value is never read`. Left untouched as it is unrelated to these changes.
+**Final Invoice remarks layout**: `FinalInvoiceDetailModal` renders `Payment Remarks` (`rec.remarks`) and `Approval Remarks` (`rec.approvalRemarks`) in a 2-column grid (`md:grid-cols-2`), with `md:[&>*:only-child]:col-span-2` so a single present remark spans full width.
 
 ## Test plan
+
 **Automated tests:**
-- [x] TypeScript check (`tsc -b rubine-toughened-glass-frontend`): 0 errors in all modified files (only the pre-existing unused `SUCCESS` import in `new-pi-page.tsx`).
-- [ ] `npm run build` (`vite build && tsc -b`): `vite build` passed before the `party-dialog.tsx` and `ewaybill-slip.tsx` edits; after `party-dialog.tsx`, `vite build` failed on a missing local `lightningcss.win32-x64-msvc.node` native binary in the sandbox environment.
+- [x] `npx tsc --noEmit`: Passed with 0 errors after all dashboard edits.
+- [x] `npx eslint src/features/dashboard/components/dashboard-tabbed-section.tsx`: Passed with 0 errors and 0 warnings.
+- [x] `npx eslint src/features/dashboard/components/breakdown-chart.tsx`: Passed with 0 errors (2 pre-existing `toFixed` warnings on lines 61 and 62).
 
 **Manual checks (local):**
-- [ ] Verify e-Way Bill slip Goods Details alignment, Record Payment on Final Invoice, and Purchase previous-line autofill in the browser (not run directly after the final edits).
+- [ ] Verify the 3x2 dashboard layout, tab switching (`Breakdown | Pipeline | Trend`), bar grow animation, and `All` modal with read-only date range pill in the browser.
+- [ ] Verify a user with Party view rights can open the Party screen from the menu without being redirected to `/`.
+- [ ] Verify Final Invoice view modal displays both Payment Remarks and Approval Remarks side by side.
