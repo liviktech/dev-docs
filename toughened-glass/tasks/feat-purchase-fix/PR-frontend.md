@@ -1,55 +1,73 @@
-# 2026-12-08 - dashboard-redesign-party-guard-and-invoice-remarks (frontend)
+# 2026-12-09 - action-level-rbac-rights (frontend)
 
 ## Summary
 
-This PR covers today's frontend updates across the Dashboard, Party module route guard, and Final Invoice detail modal. The dashboard is redesigned from 6 full-width stacked sections into a 3-row by 2-column (50/50) grid with inline `Breakdown | Pipeline | Trend` tabs (defaulting to `Pipeline`), an `All` full-analytics popup showing the active date range as a read-only pill, and smooth bar-fill and tab-switch animations. It also fixes Master Data route guards so users with Party rights are not redirected back to `/`, and updates Final Invoice details to display Payment Remarks and Approval Remarks side by side.
+Buttons in Enquiry, Final Invoice, Dispatch and Order Booking were shown or hidden using a general right such as Edit, Approve or Control. This PR makes each button follow its own new right (see the backend PR). A user without the right no longer sees the button. It also hides the Final Invoice Preview and Print buttons in Dispatch when the user has no preview right, and removes the Purchase Add to Stock right and Order Booking Change Cancel right from the screens.
 
 ## What changed
 
 | File | Change |
 |---|---|
-| `src/features/dashboard/dashboard-page.tsx` | Changed the sections container to a responsive 2-column grid (`lg:grid-cols-2`) so sections sit 50/50 in 3 rows on desktop. |
-| `src/features/dashboard/components/dashboard-section.tsx` | Added full-height card alignment, hover shadow transition, and an `All` expand button in the section header bar. |
-| `src/features/dashboard/components/dashboard-tabbed-section.tsx` (new) | Shared 50%-width section shell with a segmented tab bar, snappy tab-switch panel, and a Full Analytics modal showing all charts side by side plus a read-only selected date range pill. |
-| `src/features/dashboard/components/breakdown-chart.tsx` | Added `.dashboard-bar-fill` and width transition on horizontal pipeline bars. |
-| `src/features/dashboard/components/sales-rep-filter.tsx` | Narrowed the select width (`w-36 sm:w-40`) to fit inside 50%-width section headers. |
-| `src/features/dashboard/components/order-booking-filters.tsx` | Narrowed the select width (`w-36 sm:w-40`) to fit inside 50%-width section headers. |
-| `src/features/dashboard/sections/enquiry-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
-| `src/features/dashboard/sections/order-booking-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
-| `src/features/dashboard/sections/pi-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
-| `src/features/dashboard/sections/work-order-section.tsx` | Switched to `DashboardTabbedSection` with `Pipeline` (default) and `Trend` tabs and `dateRange` passed to the modal. |
-| `src/features/dashboard/sections/final-invoice-section.tsx` | Switched to `DashboardTabbedSection` with `Breakdown`, `Pipeline` (default), and `Trend` tabs and `dateRange` passed to the modal. |
-| `src/features/dashboard/sections/dispatch-section.tsx` | Switched to `DashboardTabbedSection` with `Pipeline` (default) and `Trend` tabs and `dateRange` passed to the modal. |
-| `src/index.css` | Added `@keyframes dashboard-bar-grow` and `@keyframes dashboard-tab-switch` (with `prefers-reduced-motion: reduce` support). |
-| `src/features/auth/auth-context.tsx` | Exported `masterScreenOf` so route guards can reuse the same Master Data screen check. |
-| `src/features/auth/guards.ts` | Updated `createPermissionGuard` to check `master_data_<screen>_<action>` rights for Master Data screens (such as Party) instead of falling through to a redirect. |
-| `src/features/final-invoices/types.ts` | Added `approvalRemarks` to `FinalInvoiceRecord` and `approval_remarks` to `ApiFinalInvoiceItem`. |
-| `src/features/final-invoices/api.ts` | Mapped `item.approval_remarks` to `approvalRemarks` in `mapApiToFinalInvoiceRecord`. |
-| `src/features/final-invoices/components/final-invoice-detail-modal.tsx` | Replaced the single `Remarks` block with side-by-side `Payment Remarks` and `Approval Remarks` cards (spanning full width when only one is present). |
-| `src/features/order-booking/order-booking-pdf.ts` | No real change (empty comment `/*  */` added). |
+| `src/features/auth/permissions.ts` | New right codes for Order Booking change, Enquiry actions, Final Invoice actions and Dispatch actions. Removed Add to Stock and Order Booking Change Cancel. |
+| `src/features/enquiries/capabilities.ts` | New flags for Clone, Cancel, Reopen, Convert (needs Enquiry Convert and Order Booking Add), Change View, Change Request and Change Approve. |
+| `src/features/enquiries/enquiries-page.tsx` | The row menu no longer goes read-only just because the user lacks Edit. Cancel, Reopen, Clone, Change Request and the Change Requests button each follow their own right. |
+| `src/features/change-requests/change-request-dialogs.tsx` | Cancel on other people's requests follows the review right. |
+| `src/features/order-booking/capabilities.ts` | Change View, Change Request and Change Approve flags. No Change Cancel. |
+| `src/routes/orders.tsx` | The Change Requests button needs Change View. Review needs Change Approve. |
+| `src/features/final-invoices/capabilities.ts` | Edit, Cancel and Reopen use their own rights. |
+| `src/features/final-invoices/final-invoices-page.tsx` | Reopen is offered only with the Reopen right. |
+| `src/features/dispatch/capabilities.ts` | New `getDispatchActionRights`, one flag per Dispatch action. |
+| `src/features/dispatch/dispatch-page.tsx` | Removed the single Control flag and the read-only props. Each handler is passed only when the user has its right. Invoice Preview and Print are hidden without the Final Invoice preview right. |
+| `src/features/dispatch/components/postpone-requests-modal.tsx` | New `canAccept` and `canReject` props that hide the Accept and Reject buttons. |
+| `src/features/dispatch/components/delivery-order-modal.tsx` | New `canDownload` and `canPrint` props that hide the Packing Slip Download and Print buttons. |
+| `src/features/dispatch/components/dispatch-detail-modal.tsx` | Generate e-Way Bill and Update Vehicle follow the new Dispatch rights. Viewing the e-Way Bill is unchanged. |
+| `src/features/inventory/capabilities.ts` | Removed the Add to Stock flag. |
+| `src/features/inventory/purchase-tab.tsx` | The old Add to Stock menu item no longer checks the removed right (it was already never shown). |
+| `tests/dispatch-capabilities.test.ts` | Tests for `getDispatchActionRights`. |
+| `tests/final-invoice-capabilities.test.ts` | Edit, Cancel and Reopen follow their own rights. |
+| `tests/inventory-capabilities.test.ts` | Removed Add to Stock from the "View does not carry any other action" list and corrected one expectation. |
 
 ## Why
 
-The previous dashboard stacked 6 full-width sections vertically, making the page long to scan. Moving to a 3x2 grid with tabs keeps all 6 modules compact while preserving full multi-chart comparison inside the `All` popup. Separately, users with Party rights could see the Party menu item (via `canModule`) but were redirected to `/` on navigation because `createPermissionGuard` did not apply the same `master_data_<screen>_<action>` lookup. On Final Invoices, approval remarks previously overwrote payment remarks, so the modal now displays both fields together.
+The backend now has a separate right for each action. The screens have to hide the buttons the same way, otherwise a user sees a button and gets a "not allowed" error when they click it. In Dispatch, the Final Invoice Preview and Print buttons were shown to everyone, even users who could not open the preview.
 
 ## How
 
-**Tabbed 50/50 dashboard sections**: Each section builds a `views` list and passes it to `DashboardTabbedSection`, keeping all existing React Query hooks, URL filters, permission checks, and drill-down routes untouched. Keeping `DashboardCard` mounted outside the `key={current.id}` inner wrapper avoids re-triggering the page-level `.content-reveal-item` stagger delay when switching tabs.
+**One flag per action**: each capability file turns a right into a plain true or false flag, and the page uses that flag. Dispatch has one helper, `getDispatchActionRights`, so the table, the detail window and the PI window all use the same answer.
 
-**Read-only date range in modal**: `DashboardTabbedSection` accepts `dateRange` (`{ from, to }`) and renders `describeRange(dateRange)` inside a white pill with a cyan calendar icon in the modal header.
+**Pass the handler only with the right**: in Dispatch the Postpone, Cancel, Reopen, Generate e-Way Bill and Update Vehicle handlers are passed down only when the user has the right, so the button is hidden instead of greyed out.
 
-**Master Data route guard**: `createPermissionGuard` calls `masterScreenOf(moduleCode)` and checks `user.access.rights` for `master_data_<screen>_<action>` (expanding `control` to `add` or `edit`), matching `canModule` in `auth-context.tsx`.
+**Defaults keep other screens working**: the new `canAccept`, `canReject`, `canDownload` and `canPrint` props default to true, so any other place that opens these windows is unchanged.
 
-**Final Invoice remarks layout**: `FinalInvoiceDetailModal` renders `Payment Remarks` (`rec.remarks`) and `Approval Remarks` (`rec.approvalRemarks`) in a 2-column grid (`md:grid-cols-2`), with `md:[&>*:only-child]:col-span-2` so a single present remark spans full width.
+## Decisions made
+
+**Buttons are hidden, not disabled.** This follows how the other rights work.
+
+**Packing Slip opening still needs only Dispatch View.** Only Download and Print are separate.
+
+## Bugs found while testing (already there before, not fixed here)
+
+**1. "Generate e-Invoice shows only while there is no IRN" fails** in `tests/final-invoice-capabilities.test.ts`. It failed before this work.
+
+**2. Five tests fail** in `tests/inventory-capabilities.test.ts`: direct edit on a pending purchase, a waiting edit request, add payment state, and the Purchase Return approve and reject flags. They still describe the old purchase flow (Pending Stock, direct edit) and no longer match the staged flow (Bill, Quality Check, Done). None of them are about Add to Stock.
+
+## Notes
+
+- Not changed: the mobile (PWA) dispatch detail, the Final Invoice GST panel (still uses the old e-Way Bill check), and the mobile enquiry detail (still uses the old check).
+- `AddToStockDialog` is still in the code because other screens import the bank account card from the same file.
+
+## Next steps
+
+- Update or fix the failing capability tests listed above.
+- Move the mobile screens to the new rights if they need the same separation.
 
 ## Test plan
 
 **Automated tests:**
-- [x] `npx tsc --noEmit`: Passed with 0 errors after all dashboard edits.
-- [x] `npx eslint src/features/dashboard/components/dashboard-tabbed-section.tsx`: Passed with 0 errors and 0 warnings.
-- [x] `npx eslint src/features/dashboard/components/breakdown-chart.tsx`: Passed with 0 errors (2 pre-existing `toFixed` warnings on lines 61 and 62).
+- [x] `tests/dispatch-capabilities.test.ts`: `getDispatchActionRights` gives each flag only with its own right. Passing.
+- [x] `tests/final-invoice-capabilities.test.ts`: Edit, Cancel and Reopen follow their own rights. Passing, except the e-Invoice IRN case that already failed.
+- [ ] `tests/inventory-capabilities.test.ts`: 18 passing, 5 failing (listed above, already failing, not about this change).
+- [x] `npx tsc --noEmit -p tsconfig.app.json`: no errors.
 
 **Manual checks (local):**
-- [ ] Verify the 3x2 dashboard layout, tab switching (`Breakdown | Pipeline | Trend`), bar grow animation, and `All` modal with read-only date range pill in the browser.
-- [ ] Verify a user with Party view rights can open the Party screen from the menu without being redirected to `/`.
-- [ ] Verify Final Invoice view modal displays both Payment Remarks and Approval Remarks side by side.
+- [x] Tested in the browser by the developer.
