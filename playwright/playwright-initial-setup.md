@@ -136,7 +136,53 @@ Each run replaces the previous report.
 - The **Test Results** tab at the bottom shows the full log.
 - Tick **Show trace viewer** before a run to get a step-by-step replay of the test.
 
-## 5. Swagger API Explorer (Interactive API Testing)
+## 5. Dashboard (run the tests from a web page)
+
+The dashboard lists every test case with its input and expected output, runs a group of tests with one click, and shows the result, actual output and history. It runs on your own machine and needs no n8n or GitHub.
+
+**Before you start:** finish sections 3 (steps 1 to 4) first. The dashboard uses the same `.env` file.
+
+**What to set in `.env`** (in the `rubine-e2e-tests` folder):
+
+```
+TARGET=deployed
+TENANT_MOBILENUMBER=<10-digit mobile number>
+TENANT_PASSWORD=<password>
+```
+
+- `TARGET`: `deployed` tests the dev site, `local` tests your own servers.
+- `TENANT_MOBILENUMBER` and `TENANT_PASSWORD`: the test company the dashboard runs against. You can also change them later inside the dashboard (click the **Env** badge).
+- Leave `N8N_BASE_URL` empty. Empty means the dashboard runs the tests on your machine.
+
+**Start it.** Run this in the **`rubine-e2e-tests` folder** (the main folder, where `.env` is). Do not run it inside the `dashboard` folder, it will say `Missing script`.
+
+```powershell
+npm run dashboard:local
+```
+
+Open **http://localhost:8787** in your browser. The first start takes a few minutes because it installs and builds the page. Later starts are quick. Press `Ctrl+C` in the terminal to stop it.
+
+**Using it**
+
+1. Pick a group in the left menu (Overview, Smoke, Sales, Expenses and so on).
+2. The cases of that group are listed first, 20 per page. Use the search box to find one.
+3. Click **Run Tests**. Turn **Read-only** on to run only the tests that read data. It is off by default.
+4. When the run ends, each case shows the actual output. Failed cases show what came back, and skipped cases show the reason.
+5. Download the result as CSV or JSON from the same page.
+
+**After you pull new code**, rebuild the page once. Note the extra `--`:
+
+```powershell
+npm run dashboard:local -- --rebuild
+```
+
+**If the port is busy**, use another one:
+
+```powershell
+$env:PORT=8788; npm run dashboard:local
+```
+
+## 6. Swagger API Explorer (Interactive API Testing)
 
 To browse and run backend APIs interactively in a local Swagger UI (`http://localhost:4010`):
 
@@ -155,7 +201,10 @@ npm run api:explorer
 
 Inside the Swagger UI you can test single endpoints with **Execute**, run one module with its **▶** button in the sidebar, or run all endpoints with **▶ Run All** (use **⟳ Reload spec** after re-running `api:sync-examples`).
 
-## 6. Troubleshooting
+## 7. Troubleshooting
+
+- **`Missing script: "dashboard:local"`:** you are inside the `dashboard` folder. Run `cd ..` to the `rubine-e2e-tests` folder and try again.
+- **Dashboard shows old screens after a pull:** run `npm run dashboard:local -- --rebuild` from the `rubine-e2e-tests` folder.
 
 - **Login fails after changing `TARGET` or `TENANT_MOBILENUMBER`:** Delete the `.auth/` folder and re-run so a fresh session is created.
 - **Port `5100` or `5173` already in use (`TARGET=local`):** Stop any already-running local backend/frontend servers before running `npx playwright test`.
