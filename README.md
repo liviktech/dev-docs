@@ -16,8 +16,11 @@ dev-docs/
     TEMPLATE-PR.md             <- Per-repo PR template (one copy per changed repo)
     TEMPLATE-FEATURE-INFO.md   <- Non-technical feature guide template
     TEMPLATE-FEATURE-DEV.md    <- Technical developer & AI agent guide template
+    TEMPLATE-RELEASE-DAILY.md  <- Daily release notes entry template
+    TEMPLATE-RELEASE-CLIENT.md <- Client release notes template
     SKILL.md                   <- Claude agent skill for generating PR docs
   <project-name>/
+    release-notes/             <- Daily and client release notes (see eye-gen/release-notes/README.md)
     features/
       <feature-name>/          <- Feature documentation (business & developer guides)
     tasks/
