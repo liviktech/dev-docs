@@ -58,6 +58,10 @@ Do not make the PR files on your own. When the task is done the user will ask fo
 
 Fill them from the real diffs and the real test runs, not from what the plan hoped for. Delete every comment block from the copied templates. Replace every `<placeholder>`. If a section has no points, omit it entirely instead of writing "None.".
 
+## Release notes
+
+Release notes are separate from PR files. When the user asks for release notes, add an entry to `<project-name>/release-notes/daily/YYYY-MM-DD-notes.md` using `TEMPLATE-RELEASE-DAILY.md`. Add at the bottom and leave other entries as they are. For client notes, use `TEMPLATE-RELEASE-CLIENT.md` for the date range the user gives. The full rules are in the project's `release-notes/README.md`.
+
 ## Writing style for every file you make
 
 - Use simple, plain English. No corporate or heavy technical wording. Write like you are explaining it to a teammate in a hurry.
