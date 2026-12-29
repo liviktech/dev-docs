@@ -4,7 +4,7 @@
 
 Two screens failed without telling the user what happened. When a user typed a date that is not valid, the date field went blank and showed no message, because the effect that refreshes the text also cleared the error. When a user opened a record that does not exist (a quotation, sales order, purchase order, manufacturing order and so on), the router showed its bare "Something went wrong!" page, with no menu and no way back. This PR keeps the typed date and its error until the text is edited, and adds one shared error and not-found page that keeps the menu and links back to the list.
 
-The type check passes. The browser checks listed below pass against the local test backend. Nothing was tried on UAT.
+The type check passes. The browser checks listed below pass against the local test backend.
 
 ## What changed
 
@@ -38,4 +38,3 @@ Ticket 03 (bugs PRD-18 and GEN-01). The date field is shared, so the fix helps e
 - [x] `tests/ui/date-field-and-error-page.ui.spec.ts` (new), date field: typing `99/99/9999` in Expected Delivery on the New Sales Order form and tabbing away keeps the text, shows the "Use ..." error, still shows it after a moment, and the error clears when the text is edited
 - [x] `tests/ui/date-field-and-error-page.ui.spec.ts` (new), missing record: for a quotation, a sales order, a purchase order and a manufacturing order that do not exist, the bare error page is gone, "Record not found" shows, the menu is visible, and "Back to the list" returns to that list
 - [x] Type check (`tsc --noEmit -p tsconfig.app.json`): no errors
-

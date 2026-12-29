@@ -4,7 +4,7 @@
 
 Three request problems ended as a server error (HTTP 500) when they are the caller's mistake. A date that is not on the calendar, such as `2018-02-31`, passed the shared date rule because it only checked the text pattern, and the database then refused it. The complaint date had its own copy of the same weak rule. Approving an invoice with no request body failed in the validator, because Express 5 leaves `req.body` undefined when nothing is sent. This PR makes all three a clean 400 or a normal success, and makes any schema that fails inside a controller answer 400 instead of 500.
 
-The type check passes. The new and existing cases listed in the test plan pass against the local test backend with the e2e test company. Nothing was tried on UAT.
+The type check passes. The new and existing cases listed in the test plan pass against the local test backend with the e2e test company.
 
 ## What changed
 
